@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { loadProgress, saveProgress, type ReportEnding } from './saveProgress';
 import { firstCase } from './cases/firstCase';
 import './App.css';
+import CaseTwo from './CaseTwo';
 
 type DesktopApp = 'files' | 'messages' | 'calendar' | 'evidence';
+type Screen = 'cases' | 'case-one' | 'case-two';
 const appTitles: Record<DesktopApp, string> = {
   files: 'Files',
   messages: 'Messages',
@@ -14,6 +16,17 @@ const appTitles: Record<DesktopApp, string> = {
 export default function App() {
   const [activeApp, setActiveApp] = useState<DesktopApp>('files');
   const [initialProgress] = useState(loadProgress);
+  const [screen, setScreen] = useState<Screen>('cases');
+
+  const [caseOneCompleted, setCaseOneCompleted] = useState(
+    initialProgress.caseOneCompleted ??
+    (initialProgress.reportEnding === 'supported' &&
+      initialProgress.includeRevision === true &&
+      initialProgress.includeDraft === true &&
+      initialProgress.includeVaultLog === true &&
+      initialProgress.includeAnnexReceipt === true &&
+      initialProgress.includeAnnexSignIn === true),
+  );
 
   const [openedDocumentId, setOpenedDocumentId] = useState<string | null>(
     initialProgress.openedDocumentId ?? null,
@@ -59,6 +72,7 @@ export default function App() {
       includeVaultLog,
       includeAnnexReceipt,
       includeAnnexSignIn,
+      caseOneCompleted,
     });
   }, [
     openedDocumentId,
@@ -70,6 +84,7 @@ export default function App() {
     includeVaultLog,
     includeAnnexReceipt,
     includeAnnexSignIn,
+    caseOneCompleted,
   ]);
 
   const { document: caseDocument, message, meeting, theories, recoveredDraft, endings, briefing, archiveDocuments, catalogueCheck, vaultLog, annexReply, courierRoster, courierStatement, annexSignIn, } = firstCase;
@@ -89,14 +104,46 @@ export default function App() {
   const courierMatchSaved = savedEvidenceIds.includes(courierRoster.id);
   const courierStatementSaved = savedEvidenceIds.includes(courierStatement.id);
   const annexSignInSaved = savedEvidenceIds.includes(annexSignIn.id);
+  const reportAttachments = [
+    {
+      id: meeting.revisionId,
+      label: 'Calendar revision',
+      saved: revisionSaved,
+      checked: includeRevision,
+      setChecked: setIncludeRevision,
+    },
+    {
+      id: recoveredDraft.id,
+      label: 'Recovered draft',
+      saved: draftSaved,
+      checked: includeDraft,
+      setChecked: setIncludeDraft,
+    },
+    {
+      id: vaultLog.id,
+      label: 'East Vault transfer log',
+      saved: vaultLogSaved,
+      checked: includeVaultLog,
+      setChecked: setIncludeVaultLog,
+    },
+    {
+      id: annexReply.id,
+      label: 'Restoration Annex receipt',
+      saved: annexReplySaved,
+      checked: includeAnnexReceipt,
+      setChecked: setIncludeAnnexReceipt,
+    },
+    {
+      id: annexSignIn.id,
+      label: 'Annex sign-in sheet',
+      saved: annexSignInSaved,
+      checked: includeAnnexSignIn,
+      setChecked: setIncludeAnnexSignIn,
+    },
+  ];
   const reportComplete =
     reportEnding === 'supported' &&
-    vaultLogSaved &&
-    includeVaultLog &&
-    annexReplySaved &&
-    includeAnnexReceipt &&
-    annexSignInSaved &&
-    includeAnnexSignIn;
+    reportAttachments.every(({ saved, checked }) => saved && checked);
 
   const archiveFiles = [caseDocument, ...archiveDocuments];
   if (catalogueEvidenceSaved) {
@@ -142,9 +189,46 @@ export default function App() {
   const messageUnlocked = openedDocumentId === message.unlockAfterOpening;
   const messageCount = Number(messageUnlocked) + Number(revisionSaved) + Number(vaultLogSaved) + Number(courierMatchSaved);
 
+  if (screen === 'cases') {
+    return (
+      <main className="desktop">
+        <h1>Ghost Protocol</h1>
+
+        <section className="case-briefing" aria-labelledby="case-menu-title">
+          <h2 id="case-menu-title">select a case</h2>
+
+          <button type="button" onClick={() => setScreen('case-one')}>
+            {briefing.title}
+          </button>
+          <p>{caseOneCompleted ? 'Complete - Replay available' : 'Available'}</p>
+
+          <button
+            type="button"
+            disabled={!caseOneCompleted}
+            onClick={() => setScreen('case-two')}
+          >
+            Case 02 - The Unlogged Exit
+          </button>
+          <p>
+            {caseOneCompleted
+              ? 'Available to play'
+              : 'submit a complete Case 01 report to unlock this case'}
+          </p>
+        </section>
+      </main>
+    );
+  }
+
+  if (screen === 'case-two') {
+    return <CaseTwo onBack={() => setScreen('cases')} />;
+  }
+
   return (
     <main className="desktop">
       <h1>Ghost Protocol</h1>
+      <button type="button" onClick={() => setScreen('cases')}>
+        Back to cases
+      </button>
       <section className="case-briefing" aria-labelledby="case-title">
         <h2 id="case-title">{briefing.title}</h2>
         <p>{briefing.summary}</p>
@@ -313,6 +397,17 @@ export default function App() {
                 >
                   {draftSaved ? 'Evidence saved' : 'Save draft as evidence'}
                 </button>
+                {draftSaved && !catalogueEvidenceSaved && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      openDocument('catalogue-log');
+                      setActiveApp('files');
+                    }}
+                  >
+                    check the catalogue log
+                  </button>
+                )}
               </article>
             )}
             {vaultLogSaved && (
@@ -486,82 +581,27 @@ export default function App() {
                 setReportEnding(
                   draftSaved && includeDraft ? 'supported' : 'partial',
                 );
+                if (reportAttachments.every(({ saved, checked }) => saved && checked)) {
+                  setCaseOneCompleted(true);
+                }
               }}
             >
-              <div>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={includeRevision}
-                    disabled={!revisionSaved}
-                    onChange={(event) => {
-                      setIncludeRevision(event.target.checked);
-                      setReportEnding(null);
-                    }}
-                  />
-                  Calender revision
-                </label>
-              </div>
-
-              <div>
-                <label>
-                  <input
-                    type='checkbox'
-                    checked={includeDraft}
-                    disabled={!draftSaved}
-                    onChange={(event) => {
-                      setIncludeDraft(event.target.checked);
-                      setReportEnding(null);
-                    }}
-                  />
-                  Recovered draft
-                </label>
-              </div>
-
-              <div>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={includeVaultLog}
-                    disabled={!vaultLogSaved}
-                    onChange={(event) => {
-                      setIncludeVaultLog(event.target.checked);
-                      setReportEnding(null);
-                    }}
-                  />
-                  East Vault transfer log
-                </label>
-              </div>
-
-              <div>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={includeAnnexReceipt}
-                    disabled={!annexReplySaved}
-                    onChange={(event) => {
-                      setIncludeAnnexReceipt(event.target.checked);
-                      setReportEnding(null);
-                    }}
-                  />
-                  Restoration Annex receipt
-                </label>
-              </div>
-
-              <div>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={includeAnnexSignIn}
-                    disabled={!annexSignInSaved}
-                    onChange={(event) => {
-                      setIncludeAnnexSignIn(event.target.checked);
-                      setReportEnding(null);
-                    }}
-                  />
-                  Annex sign-in sheet
-                </label>
-              </div>
+              {reportAttachments.map(({ id, label, saved, checked, setChecked }) => (
+                <div key={id}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={!saved}
+                      onChange={(event) => {
+                        setChecked(event.currentTarget.checked);
+                        setReportEnding(null);
+                      }}
+                    />
+                    {label}
+                  </label>
+                </div>
+              ))}
 
               <button type='submit' disabled={!revisionSaved || !includeRevision}>
                 submit report
@@ -573,6 +613,9 @@ export default function App() {
                 <>
                   <h4>{reportComplete ? 'Case 01 complete' : 'Report submitted'}</h4>
                   <p>{endings[reportEnding]}</p>
+                  {!reportComplete && (
+                    <p>You can keep investigating and submit an updated report.</p>
+                  )}
 
                   {vaultLogSaved && includeVaultLog && <p>{endings.vaultFinding}</p>}
                   {annexReplySaved && includeAnnexReceipt && <p>{endings.annexFinding}</p>}

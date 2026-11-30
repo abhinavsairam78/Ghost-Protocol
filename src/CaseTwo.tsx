@@ -1,0 +1,313 @@
+import { useState } from 'react';
+import { secondCase } from './cases/secondCase';
+import { loadExitGapSaved, loadPauseRequestSaved, saveExitGap, savePauseRequest, loadCardComparisonSaved, saveCardComparison, loadCorridorWitnessSaved, saveCorridorWitness, loadLiftMatchSaved, saveLiftMatch } from './saveCaseTwoProgress';
+
+
+type CaseTwoProps = {
+    onBack: () => void;
+};
+
+export default function CaseTwo({ onBack }: CaseTwoProps) {
+    const [selectedInterval, setSelectedInterval] = useState<string | null>(null);
+    const [exitGapSaved, setExitGapSaved] = useState(loadExitGapSaved);
+    const [pauseRequestSaved, setPauseRequestSaved] = useState(loadPauseRequestSaved);
+    const [cardComparisonSaved, setCardComparisonSaved] = useState(
+        loadCardComparisonSaved,
+    );
+    const [assessmentId, setAssessmentId] = useState<string | null>(null);
+    const [witnessSaved, setWitnessSaved] = useState(loadCorridorWitnessSaved);
+    const [liftMatchSaved, setLiftMatchSaved] = useState(loadLiftMatchSaved);
+    const [liftFeedback, setLiftFeedback] = useState('');
+    const { serviceLift } = secondCase;
+    const { equipmentRegister, pauseRequest, maintenanceAssessment, corridorWitness } = secondCase;
+
+    const selectedAssessment = maintenanceAssessment.choices.find(
+        (choice) => choice.id === assessmentId,
+    );
+
+    const witnessAvailable =
+        witnessSaved ||
+        (pauseRequestSaved && cardComparisonSaved && assessmentId === 'unverified');
+
+    const [saveError, setSaveError] = useState('');
+    const gapFound = exitGapSaved || selectedInterval === secondCase.answer;
+
+    function collectExitGap() {
+        if (!gapFound || exitGapSaved) return;
+
+        if (!saveExitGap()) {
+            setSaveError('Could not save progress in this browser. Try again.');
+            return;
+        }
+
+        setSaveError('');
+        setExitGapSaved(true);
+    }
+
+    function collectPauseRequest() {
+        if (!exitGapSaved || pauseRequestSaved) return;
+
+        if (!savePauseRequest()) {
+            setSaveError('Could not save the maintenance request. Try again.');
+            return;
+        }
+
+        setSaveError('');
+        setPauseRequestSaved(true);
+    }
+
+    function collectCardComparison() {
+        if (!pauseRequestSaved || cardComparisonSaved) return;
+
+        if (!saveCardComparison()) {
+            setSaveError('Could not save the equipment register comparison. Try again.');
+            return;
+        }
+
+        setSaveError('');
+        setCardComparisonSaved(true);
+    }
+
+    function collectWitnessStatement() {
+        if (!witnessAvailable || witnessSaved) return;
+
+        if (!saveCorridorWitness()) {
+            setSaveError('Could not save the witness statement. Try again.');
+            return;
+        }
+
+        setSaveError('');
+        setWitnessSaved(true);
+    }
+
+    function matchLiftTrip(tripId: string) {
+        if (!witnessSaved || liftMatchSaved) return;
+
+        if (tripId !== serviceLift.answer) {
+            setLiftFeedback('Check both the time and the corridor Nila mentioned.');
+            return;
+        }
+
+        if (!saveLiftMatch()) {
+            setLiftFeedback('Could not save the lift match. Try again.');
+            return;
+        }
+
+        setLiftFeedback('');
+        setLiftMatchSaved(true);
+    }
+
+    return (
+        <main className="desktop">
+            <h1>{secondCase.title}</h1>
+            <button type="button" onClick={onBack}>
+                Back to cases
+            </button>
+
+            <section className="case-briefing" aria-labelledby="case-two-briefing">
+                <h2 id="case-two-briefing">Briefing</h2>
+                <p>{secondCase.briefing}</p>
+            </section>
+
+            <div className='app-window'>
+                <header className="window-titlebar">
+                    <h2>East Vault records</h2>
+                </header>
+
+                <section>
+                    <h3>Exit log</h3>
+                    <ol>
+                        {secondCase.exitLog.map((entry) => (
+                            <li key={entry}>{entry}</li>
+                        ))}
+                    </ol>
+
+                    <details>
+                        <summary>Read maintenance note</summary>
+                        <p>{secondCase.maintenanceNote}</p>
+                    </details>
+
+                    <fieldset disabled={gapFound}>
+                        <legend>Which interval should you flag?</legend>
+
+                        {secondCase.intervals.map((interval) => (
+                            <button
+                                key={interval}
+                                type="button"
+                                onClick={() => setSelectedInterval(interval)}
+                            >
+                                {interval}
+                            </button>
+                        ))}
+                    </fieldset>
+
+                    <p role="status">
+                        {gapFound
+                            ? secondCase.finding
+                            : selectedInterval
+                                ? 'Compare when the recorder paused and when it resumed.'
+                                : ''}
+                    </p>
+
+                    {gapFound && (
+                        <button
+                            type="button"
+                            disabled={exitGapSaved}
+                            onClick={collectExitGap}
+                        >
+                            {exitGapSaved ? 'Evidence saved' : 'Save as evidence'}
+                        </button>
+                    )}
+
+                    {exitGapSaved && (
+                        <details>
+                            <summary>Open maintenance request {pauseRequest.ticket}</summary>
+                            <dl>
+                                <dt>Submitted by</dt>
+                                <dd>{pauseRequest.submittedBy}</dd>
+                                <dt>Approved by</dt>
+                                <dd>{pauseRequest.approvedBy}</dd>
+                                <dt>Reason</dt>
+                                <dd>{pauseRequest.reason}</dd>
+                                <dt>Scheduled window</dt>
+                                <dd>{pauseRequest.scheduledWindow}</dd>
+                            </dl>
+                            <button
+                                type="button"
+                                disabled={pauseRequestSaved}
+                                onClick={collectPauseRequest}
+                            >
+                                {pauseRequestSaved ? 'Evidence saved' : 'Save request as evidence'}
+                            </button>
+                        </details>
+                    )}
+
+                    {pauseRequestSaved && (
+                        <details>
+                            <summary>Compare the equipment register</summary>
+                            <ul>
+                                <li>{equipmentRegister.beforePause}</li>
+                                <li>{equipmentRegister.afterPause}</li>
+                            </ul>
+
+                            <button
+                                type="button"
+                                disabled={cardComparisonSaved}
+                                onClick={collectCardComparison}
+                            >
+                                {cardComparisonSaved ? 'Evidence saved' : 'Flag the matching serials'}
+                            </button>
+                        </details>
+                    )}
+
+                    {witnessSaved && (
+                        <details>
+                            <summary>Open the service lift log</summary>
+
+                            <fieldset disabled={liftMatchSaved}>
+                                <legend>{serviceLift.question}</legend>
+
+                                <ul>
+                                    {serviceLift.trips.map((trip) => (
+                                        <li key={trip.id}>
+                                            <button type="button" onClick={() => matchLiftTrip(trip.id)}>
+                                                {trip.label}
+                                            </button>
+                                        </li>
+
+                                    ))}
+                                </ul>
+                            </fieldset>
+
+                            <p role="status">{liftMatchSaved ? 'Evidence saved.' : liftFeedback}</p>
+                        </details>
+                    )}
+
+                    {saveError && <p role="alert">{saveError}</p>}
+                </section>
+            </div>
+            <section className="case-briefing" aria-labelledby="case-two-evidence">
+                <h2 id="case-two-evidence">
+                    Evidence (
+                    {Number(exitGapSaved) +
+                        Number(pauseRequestSaved) +
+                        Number(cardComparisonSaved) +
+                        Number(witnessSaved) +
+                        Number(liftMatchSaved)}
+                    )
+                </h2>
+
+                {exitGapSaved ? (
+                    <article>
+                        <h3>Exit recording gap</h3>
+                        <p>Flagged interval: {secondCase.answer}</p>
+                        <p>{secondCase.finding}</p>
+                    </article>
+                ) : (
+                    <p>No evidence collected yet.</p>
+                )}
+                {pauseRequestSaved && (
+                    <article>
+                        <h3>Maintenance request {pauseRequest.ticket}</h3>
+                        <p>{pauseRequest.finding}</p>
+                    </article>
+                )}
+
+                {cardComparisonSaved && (
+                    <article>
+                        <h3>Storage card comparison</h3>
+                        <p>{equipmentRegister.finding}</p>
+                    </article>
+                )}
+
+                {pauseRequestSaved && cardComparisonSaved && (
+                    <fieldset>
+                        <legend>{maintenanceAssessment.question}</legend>
+
+                        {maintenanceAssessment.choices.map((choice) => (
+                            <div key={choice.id}>
+                                <label>
+                                    <input
+                                        type="radio"
+                                        name="maintenance-assessment"
+                                        value={choice.id}
+                                        checked={assessmentId === choice.id}
+                                        onChange={() => setAssessmentId(choice.id)}
+                                    />
+                                    {choice.label}
+                                </label>
+                            </div>
+                        ))}
+
+                        <p role="status">{selectedAssessment?.feedback}</p>
+                    </fieldset>
+                )}
+
+                {witnessAvailable && (
+                    <article>
+                        <h3>Corridor witness . {corridorWitness.name}</h3>
+                        <p>{corridorWitness.role}</p>
+                        <blockquote>{corridorWitness.statement}</blockquote>
+
+                        <button
+                            type="button"
+                            disabled={witnessSaved}
+                            onClick={collectWitnessStatement}
+                        >
+                            {witnessSaved ? 'Evidence saved' : 'Save witness statement'}
+                        </button>
+
+                        {witnessSaved && <p>{corridorWitness.finding}</p>}
+                    </article>
+                )}
+
+                {liftMatchSaved && (
+                    <article>
+                        <h3>Service Lift Route</h3>
+                        <p>{serviceLift.finding}</p>
+                    </article>
+                )}
+            </section>
+        </main>
+    );
+}

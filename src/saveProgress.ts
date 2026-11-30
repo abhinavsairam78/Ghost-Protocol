@@ -9,6 +9,7 @@ export type SavedProgress = {
   includeVaultLog: boolean;
   includeAnnexReceipt: boolean;
   includeAnnexSignIn: boolean;
+  caseOneCompleted: boolean;
   reportEnding: ReportEnding | null;
 };
 
