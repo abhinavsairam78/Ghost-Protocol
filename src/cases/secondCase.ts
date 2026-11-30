@@ -78,5 +78,27 @@ export const secondCase = {
         ],
         answer: 'trip-0935',
         finding: 'The 9:35 AM trip left the East Corridor shortly after Nila saw the cart. The Lower Records Room is the strongest lead. The lift log records no passengers.',
-    }
+    },
+    lowerRoomInventory: {
+        question: 'which cart best matches Nilas description and the lift trip?.',
+        entries: [
+            {
+                id: 'cart-ar06',
+                label: '9:33 AM - AR-06 - Red handle - Annex supplies',
+            },
+            {
+                id: 'cart-ar12',
+                label: '9:36AM - AR-12 - Blue handle - Assigned to the East Vault archivist',
+
+            },
+            {
+                id: 'cart-ar18',
+                label: '9:48 AM . AR -18 . Black handle . Facilities equipment',
+
+            },
+        ],
+        answer: 'cart-ar12',
+        finding: 'AR-12 was logged in the lower Records Room at 9:36 AM. Its blue handle matches Nilas description, and it was assigned to the East Vault archivist. The inventory does not record who brought it in.',
+
+    },
 };

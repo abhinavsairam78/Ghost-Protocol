@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { secondCase } from './cases/secondCase';
-import { loadExitGapSaved, loadPauseRequestSaved, saveExitGap, savePauseRequest, loadCardComparisonSaved, saveCardComparison, loadCorridorWitnessSaved, saveCorridorWitness, loadLiftMatchSaved, saveLiftMatch } from './saveCaseTwoProgress';
+import { loadExitGapSaved, loadPauseRequestSaved, saveExitGap, savePauseRequest, loadCardComparisonSaved, saveCardComparison, loadCorridorWitnessSaved, saveCorridorWitness, loadLiftMatchSaved, saveLiftMatch, loadCartMatchSaved, saveCartMatch } from './saveCaseTwoProgress';
 
 
 type CaseTwoProps = {
@@ -18,6 +18,9 @@ export default function CaseTwo({ onBack }: CaseTwoProps) {
     const [witnessSaved, setWitnessSaved] = useState(loadCorridorWitnessSaved);
     const [liftMatchSaved, setLiftMatchSaved] = useState(loadLiftMatchSaved);
     const [liftFeedback, setLiftFeedback] = useState('');
+    const [cartMatchSaved, setCartMatchSaved] = useState(loadCartMatchSaved);
+    const [cartFeedback, setCartFeedback] = useState('');
+    const { lowerRoomInventory } = secondCase;
     const { serviceLift } = secondCase;
     const { equipmentRegister, pauseRequest, maintenanceAssessment, corridorWitness } = secondCase;
 
@@ -95,6 +98,22 @@ export default function CaseTwo({ onBack }: CaseTwoProps) {
 
         setLiftFeedback('');
         setLiftMatchSaved(true);
+    }
+
+    function matchInventoryCart(cartId: string) {
+        if (!liftMatchSaved || cartMatchSaved) return;
+
+        if (cartId !== lowerRoomInventory.answer) {
+            setCartFeedback('Compare the handle color and the time the cart arrived.');
+            return;
+        }
+        if (!saveCartMatch()) {
+            setCartFeedback('Could not save the cart match. Try again.');
+            return;
+        }
+
+        setCartFeedback('');
+        setCartMatchSaved(true);
     }
 
     return (
@@ -223,6 +242,28 @@ export default function CaseTwo({ onBack }: CaseTwoProps) {
                         </details>
                     )}
 
+                    {liftMatchSaved && (
+                        <details>
+                            <summary>Open the Lower Records Room inventory</summary>
+
+                            <fieldset disabled={cartMatchSaved}>
+                                <legend>{lowerRoomInventory.question}</legend>
+
+                                <ul>
+                                    {lowerRoomInventory.entries.map((entry) => (
+                                        <li key={entry.id}>
+                                            <button type="button" onClick={() => matchInventoryCart(entry.id)}>
+                                                {entry.label}
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </fieldset>
+
+                            <p role="status">{cartMatchSaved ? 'Evidence saved.' : cartFeedback}</p>
+                        </details>
+                    )}
+
                     {saveError && <p role="alert">{saveError}</p>}
                 </section>
             </div>
@@ -233,7 +274,8 @@ export default function CaseTwo({ onBack }: CaseTwoProps) {
                         Number(pauseRequestSaved) +
                         Number(cardComparisonSaved) +
                         Number(witnessSaved) +
-                        Number(liftMatchSaved)}
+                        Number(liftMatchSaved) +
+                        Number(cartMatchSaved)}
                     )
                 </h2>
 

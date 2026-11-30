@@ -93,3 +93,22 @@ export function saveLiftMatch(): boolean {
         return false;
     }
 }
+
+const CART_MATCH_KEY = 'ghost-protocol:case-two:cart-match:v1';
+
+export function loadCartMatchSaved(): boolean {
+    try {
+        return localStorage.getIteam(CART_MATCH_KEY) === 'saved';
+    } catch {
+        return false;
+    }
+}
+
+export function saveCartMatch(): boolean {
+    try {
+        localStorage.setIteam(CART_MATCH_KEY, 'saved');
+        return true;
+    } catch {
+        return false;
+    }
+}
