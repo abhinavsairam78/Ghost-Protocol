@@ -3,9 +3,29 @@ import { loadProgress, saveProgress, type ReportEnding } from './saveProgress';
 import { firstCase } from './cases/firstCase';
 import './App.css';
 import CaseTwo from './CaseTwo';
+import BootScreen from './BootScreen';
+import {
+  initializeAudio,
+  playStartup,
+  playClick,
+  playNotification,
+  playEvidence,
+  playCompletion,
+  startAmbience,
+  stopAmbience,
+  setAudioMuted,
+} from './audio';
+import EvidenceBoard from './EvidenceBoard';
+
+import type {
+  EvidenceNode,
+  EvidenceConnection,
+} from './EvidenceBoard';
+
+
 
 type DesktopApp = 'files' | 'messages' | 'calendar' | 'evidence';
-type Screen = 'cases' | 'case-one' | 'case-two';
+type Screen = 'cases' | 'boot' | 'case-one' | 'case-two';
 const appTitles: Record<DesktopApp, string> = {
   files: 'Files',
   messages: 'Messages',
@@ -17,6 +37,7 @@ export default function App() {
   const [activeApp, setActiveApp] = useState<DesktopApp>('files');
   const [initialProgress] = useState(loadProgress);
   const [screen, setScreen] = useState<Screen>('cases');
+  const [isMuted, setIsMuted] = useState(false);
 
   const [caseOneCompleted, setCaseOneCompleted] = useState(
     initialProgress.caseOneCompleted ??
@@ -60,6 +81,31 @@ export default function App() {
   const [reportEnding, setReportEnding] = useState<ReportEnding | null>(
     initialProgress.reportEnding ?? null,
   );
+  const [notification, setNotification] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!notification) return;
+
+    const timer = window.setTimeout(() => {
+      setNotification(null);
+    }, 8000);
+
+    return () => window.clearTimeout(timer);
+  }, [notification]);
+
+  useEffect(() => {
+    setAudioMuted(isMuted);
+
+    if (screen === 'case-one' && !isMuted) {
+      void initializeAudio()
+        .then(() => startAmbience())
+        .catch(() => { });
+    } else {
+      stopAmbience();
+    }
+
+    return () => stopAmbience();
+  }, [screen, isMuted]);
 
   useEffect(() => {
     saveProgress({
@@ -90,9 +136,16 @@ export default function App() {
   const { document: caseDocument, message, meeting, theories, recoveredDraft, endings, briefing, archiveDocuments, catalogueCheck, vaultLog, annexReply, courierRoster, courierStatement, annexSignIn, } = firstCase;
 
   function openDocument(id: string) {
+    playClick();
+
     setSelectedDocumentId(id);
 
     if (id === caseDocument.id) {
+      if (openedDocumentId !== caseDocument.id) {
+        playNotification();
+        setNotification('A new message has been received.');
+      }
+
       setOpenedDocumentId(id);
     }
   }
@@ -164,7 +217,13 @@ export default function App() {
 
   const testedTheory = theories.find((theory) => theory.id === testedTheoryId);
   function saveEvidence(id: string) {
-    setSavedEvidenceIds((ids) => (ids.includes(id) ? ids : [...ids, id]));
+    if (savedEvidenceIds.includes(id)) return;
+
+    playEvidence();
+
+    setSavedEvidenceIds((ids) =>
+      ids.includes(id) ? ids : [...ids, id],
+    );
   }
   function restartCase() {
     const confirmed = window.confirm(
@@ -185,36 +244,165 @@ export default function App() {
     setReportEnding(null);
     setIncludeAnnexReceipt(false);
     setIncludeAnnexSignIn(false);
+    setNotification(null);
   }
   const messageUnlocked = openedDocumentId === message.unlockAfterOpening;
   const messageCount = Number(messageUnlocked) + Number(revisionSaved) + Number(vaultLogSaved) + Number(courierMatchSaved);
 
+  const evidenceNodes: EvidenceNode[] = [
+    {
+      id: meeting.revisionId,
+      title: 'Calendar revision',
+      description:
+        `${meeting.changedBy} changed the meeting from ` +
+        `${meeting.originalTime} to ${meeting.currentTime}.`,
+      category: 'record',
+      x: 20,
+      y: 16,
+    },
+    {
+      id: recoveredDraft.id,
+      title: 'Mira’s recovered draft',
+      description: recoveredDraft.text,
+      category: 'message',
+      x: 75,
+      y: 16,
+    },
+    {
+      id: catalogueCheck.id,
+      title: 'Missing catalogue entries',
+      description: catalogueCheck.evidence,
+      category: 'document',
+      x: 20,
+      y: 39,
+    },
+    {
+      id: vaultLog.id,
+      title: 'East Vault log',
+      description: vaultLog.text,
+      category: 'record',
+      x: 75,
+      y: 39,
+    },
+    {
+      id: annexReply.id,
+      title: 'Annex receipt',
+      description: annexReply.text,
+      category: 'message',
+      x: 20,
+      y: 62,
+    },
+    {
+      id: courierRoster.id,
+      title: 'Courier badge match',
+      description: courierRoster.evidence,
+      category: 'document',
+      x: 75,
+      y: 62,
+    },
+    {
+      id: courierStatement.id,
+      title: 'Dev’s statement',
+      description: courierStatement.text,
+      category: 'message',
+      x: 20,
+      y: 85,
+    },
+    {
+      id: annexSignIn.id,
+      title: 'Annex sign-in sheet',
+      description: annexSignIn.text,
+      category: 'record',
+      x: 75,
+      y: 85,
+    },
+  ];
+
+  const evidenceConnections: EvidenceConnection[] = [
+    {
+      from: meeting.revisionId,
+      to: recoveredDraft.id,
+      label: 'The draft explains Mira’s stated reason for the timing change.',
+    },
+    {
+      from: recoveredDraft.id,
+      to: catalogueCheck.id,
+      label: 'Both records point to missing archive material.',
+    },
+    {
+      from: catalogueCheck.id,
+      to: vaultLog.id,
+      label: 'The missing records are associated with the East Vault.',
+    },
+    {
+      from: vaultLog.id,
+      to: annexReply.id,
+      label: 'The Annex receipt corroborates the recorded destination.',
+    },
+    {
+      from: annexReply.id,
+      to: courierRoster.id,
+      label: 'Both reference courier badge C-04.',
+    },
+    {
+      from: courierRoster.id,
+      to: courierStatement.id,
+      label: 'Dev explains who borrowed his assigned badge.',
+    },
+    {
+      from: courierStatement.id,
+      to: annexSignIn.id,
+      label: 'The clerk’s record independently identifies Tara as the courier.',
+    },
+  ];
+
+  if (screen === 'boot') {
+    return <BootScreen onComplete={() => setScreen('case-one')} />;
+  }
   if (screen === 'cases') {
     return (
-      <main className="desktop">
-        <h1>Ghost Protocol</h1>
+      <main className="desktop title-screen">
+        <header className="title-intro">
+          <h1>Ghost<br />Protocol</h1>
+          <p>The archivist is missing. Their laptop is still running.</p>
+        </header>
 
-        <section className="case-briefing" aria-labelledby="case-menu-title">
-          <h2 id="case-menu-title">select a case</h2>
+        <div className="case-grid">
+          <section className="case-cover" aria-labelledby="case-one-title">
+            <p className="case-label">Case 01</p>
+            <h2 id="case-one-title">The Missing Archivist</h2>
+            <p>
+              Search the files, trace the handoff, and build a report from
+              what you can verify.
+            </p>
+            <button
+              className="launch-case"
+              type="button"
+              onClick={() => {
+                void initializeAudio()
+                  .then(playStartup)
+                  .catch(() => { });
+                setScreen('boot');
 
-          <button type="button" onClick={() => setScreen('case-one')}>
-            {briefing.title}
-          </button>
-          <p>{caseOneCompleted ? 'Complete - Replay available' : 'Available'}</p>
+              }}
+            >
+              {caseOneCompleted ? 'Reopen investigation' : 'Open case'}
+            </button>
+          </section>
 
-          <button
-            type="button"
-            disabled={!caseOneCompleted}
-            onClick={() => setScreen('case-two')}
-          >
-            Case 02 - The Unlogged Exit
-          </button>
-          <p>
-            {caseOneCompleted
-              ? 'Available to play'
-              : 'submit a complete Case 01 report to unlock this case'}
-          </p>
-        </section>
+          <section className="case-cover" aria-labelledby="case-two-title">
+            <p className="case-label">Case 02</p>
+            <h2 id="case-two-title">The Unlogged Exit</h2>
+
+            {caseOneCompleted ? (
+              <button type="button" onClick={() => setScreen('case-two')}>
+                Open case
+              </button>
+            ) : (
+              <p>Locked · Submit a complete Case 01 report to unlock.</p>
+            )}
+          </section>
+        </div>
       </main>
     );
   }
@@ -224,20 +412,38 @@ export default function App() {
   }
 
   return (
-    <main className="desktop">
-      <h1>Ghost Protocol</h1>
-      <button type="button" onClick={() => setScreen('cases')}>
-        Back to cases
-      </button>
-      <section className="case-briefing" aria-labelledby="case-title">
-        <h2 id="case-title">{briefing.title}</h2>
-        <p>{briefing.summary}</p>
-        <p><strong>Objective:</strong> {briefing.objective}</p>
-        {openedDocumentId === null && <p>{briefing.firstlead}</p>}
-      </section>
-      <button type="button" onClick={restartCase}>
-        Restart Case
-      </button>
+    <main className="desktop archive-workstation">
+      <header className="workstation-header">
+        <div>
+          <p className="workstation-label">Ghost Protocol / Archive workstation</p>
+          <h1>{briefing.title}</h1>
+        </div>
+
+        <div className="workstation-actions">
+          <button
+            type="button"
+            className="audio-toggle"
+            aria-pressed={isMuted}
+            onClick={() => setIsMuted((previous) => !previous)}
+          >
+            {isMuted ? 'Sound off' : 'Sound on'}
+          </button>
+          <button type="button" onClick={() => setScreen('cases')}>
+            Back to cases
+          </button>
+          <button type="button" onClick={restartCase}>
+            Restart case
+          </button>
+        </div>
+
+        <div className="workstation-objective">
+          <p>{briefing.objective}</p>
+          <details>
+            <summary>Case briefing</summary>
+            <p>{briefing.summary}</p>
+          </details>
+        </div>
+      </header>
 
       <nav className="taskbar" aria-label="Desktop apps">
         <button type="button" aria-pressed={activeApp === 'files'}
@@ -380,7 +586,9 @@ export default function App() {
                 )}
               </article>
             ) : (
-              <p>Select a file to read it.</p>
+              <div className="document-empty">
+                <p>{openedDocumentId === null ? briefing.firstlead : 'Select a file to read it.'}</p>
+              </div>
             )}
           </section>
         ) : activeApp === 'messages' ? (
@@ -545,6 +753,12 @@ export default function App() {
                 <p>{annexSignIn.text}</p>
               </article>
             )}
+            <EvidenceBoard
+              nodes={evidenceNodes.filter((node) =>
+                savedEvidenceIds.includes(node.id),
+              )}
+              connections={evidenceConnections}
+            />
             <h3>Test a theory</h3>
             {!revisionSaved && <p>Save the calender revision to test a theory.</p>}
 
@@ -583,6 +797,7 @@ export default function App() {
                 );
                 if (reportAttachments.every(({ saved, checked }) => saved && checked)) {
                   setCaseOneCompleted(true);
+                  playCompletion();
                 }
               }}
             >
@@ -627,6 +842,36 @@ export default function App() {
           </section>
         )}
       </div>
+      {notification && (
+        <aside className="game-notification" aria-label="Incoming message">
+          <div className="notification-icon" aria-hidden="true">
+            mail
+          </div>
+          <div className="notification-content">
+            <span className="notification-label">INCOMING TRANSMISSION</span>
+
+            <p role="status">{notification}</p>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveApp('messages');
+                setNotification(null);
+              }}
+            >
+              Open message
+            </button>
+          </div>
+          <button
+            className="notification-close"
+            type="button"
+            aria-label="Dismiss notification"
+            onClick={() => setNotification(null)}
+          >
+            x
+          </button>
+        </aside>
+      )}
     </main>
   );
 }

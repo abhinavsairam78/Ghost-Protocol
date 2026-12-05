@@ -34,6 +34,15 @@ export default function CaseTwo({ onBack }: CaseTwoProps) {
 
     const [saveError, setSaveError] = useState('');
     const gapFound = exitGapSaved || selectedInterval === secondCase.answer;
+    const [view, setView] = useState<'records' | 'evidence'>('records');
+    const evidenceCount = [
+        exitGapSaved,
+        pauseRequestSaved,
+        cardComparisonSaved,
+        witnessSaved,
+        liftMatchSaved,
+        cartMatchSaved,
+    ].filter(Boolean).length;
 
     function collectExitGap() {
         if (!gapFound || exitGapSaved) return;
@@ -128,7 +137,27 @@ export default function CaseTwo({ onBack }: CaseTwoProps) {
                 <p>{secondCase.briefing}</p>
             </section>
 
-            <div className='app-window'>
+            {saveError && <p role="alert">{saveError}</p>}
+
+            <nav className="taskbar" aria-label="Case 02 views">
+                <button
+                    type="button"
+                    aria-pressed={view === 'records'}
+                    onClick={() => setView('records')}
+                >
+                    Records
+                </button>
+
+                <button
+                    type="button"
+                    aria-pressed={view === 'evidence'}
+                    onClick={() => setView('evidence')}
+                >
+                    Evidence{evidenceCount > 0 ? ` (${evidenceCount})` : ''}
+                </button>
+            </nav>
+
+            <div className="app-window" hidden={view !== 'records'}>
                 <header className="window-titlebar">
                     <h2>East Vault records</h2>
                 </header>
@@ -175,6 +204,12 @@ export default function CaseTwo({ onBack }: CaseTwoProps) {
                             onClick={collectExitGap}
                         >
                             {exitGapSaved ? 'Evidence saved' : 'Save as evidence'}
+                        </button>
+                    )}
+
+                    {exitGapSaved && (
+                        <button type="button" onClick={() => setView('evidence')}>
+                            Review collected evidence
                         </button>
                     )}
 
@@ -263,21 +298,14 @@ export default function CaseTwo({ onBack }: CaseTwoProps) {
                             <p role="status">{cartMatchSaved ? 'Evidence saved.' : cartFeedback}</p>
                         </details>
                     )}
-
-                    {saveError && <p role="alert">{saveError}</p>}
                 </section>
             </div>
-            <section className="case-briefing" aria-labelledby="case-two-evidence">
-                <h2 id="case-two-evidence">
-                    Evidence (
-                    {Number(exitGapSaved) +
-                        Number(pauseRequestSaved) +
-                        Number(cardComparisonSaved) +
-                        Number(witnessSaved) +
-                        Number(liftMatchSaved) +
-                        Number(cartMatchSaved)}
-                    )
-                </h2>
+            <section
+                className="case-briefing"
+                aria-labelledby="case-two-evidence"
+                hidden={view !== 'evidence'}
+            >
+                <h2 id="case-two-evidence">Evidence ({evidenceCount})</h2>
 
                 {exitGapSaved ? (
                     <article>
