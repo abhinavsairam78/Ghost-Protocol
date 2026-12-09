@@ -28,16 +28,36 @@ export type EvidenceConnection = {
     label: string;
 };
 
+export type ConnectionStatus =
+    | 'unverified'
+    | 'supported'
+    | 'unsupported';
+
+export type PlayerConnection = {
+    from: string;
+    to: string;
+    status?: ConnectionStatus;
+};
+
 type EvidenceBoardProps = {
     nodes: EvidenceNode[];
-    connections: EvidenceConnection[];
+    playerConnections: PlayerConnection[];
+    onConnect: (from: string, to: string) => void;
+    onDisconnect: (from: string, to: string) => void;
+    onVerify: (from: string, to: string) => string;
 };
 
 export default function EvidenceBoard({
     nodes,
-    connections,
+    playerConnections,
+    onConnect,
+    onDisconnect,
+    onVerify,
 }: EvidenceBoardProps) {
     const [selectedId, setSelectedId] = useState<string | null>(null);
+
+    const [targetId, setTargetId] = useState('');
+    const [verificationFeedback, setVerificationFeedback] = useState('');
 
     const [positions, setPositions] = useState<Record<string, NodePosition>>({});
     const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -53,7 +73,7 @@ export default function EvidenceBoard({
         (node) => node.id === selectedId,
     );
 
-    const visibleConnections = connections.flatMap((connection) => {
+    const visibleConnections = playerConnections.flatMap((connection) => {
         const from = positionedNodes.find(
             (node) => node.id === connection.from,
         );
@@ -66,6 +86,22 @@ export default function EvidenceBoard({
             ? [{ ...connection, fromNode: from, toNode: to }]
             : [];
     });
+
+    const connectionTargets = nodes.filter(
+        (node) =>
+            node.id !== selectedId &&
+            !playerConnections.some(
+                (connection) =>
+                    (connection.from === selectedId &&
+                        connection.to === node.id) ||
+                    (connection.to === selectedId &&
+                        connection.from === node.id),
+            ),
+    );
+
+    const validTarget = connectionTargets.some(
+        (node) => node.id === targetId,
+    );
 
     function startDrag(
         event: PointerEvent<HTMLButtonElement>,
@@ -207,9 +243,17 @@ export default function EvidenceBoard({
                                         y1={connection.fromNode.y}
                                         x2={connection.toNode.x}
                                         y2={connection.toNode.y}
-                                        stroke="#b38a52"
+                                        stroke={
+                                            connection.status === 'supported'
+                                                ? '#79dec2'
+                                                : connection.status === 'unsupported'
+                                                    ? '#dc6868'
+                                                    : '#edb76e'
+                                        }
                                         strokeWidth="0.35"
-                                        strokeDasharray="1 0.7"
+                                        strokeDasharray={
+                                            connection.status === 'supported' ? undefined : '1 0.7'
+                                        }
                                     />
                                 ))}
                             </svg>
@@ -226,7 +270,10 @@ export default function EvidenceBoard({
                                         left: `${node.x}%`,
                                         top: `${node.y}%`,
                                     }}
-                                    onClick={() => setSelectedId(node.id)}
+                                    onClick={() => {
+                                        setSelectedId(node.id);
+                                        setVerificationFeedback('');
+                                    }}
                                     onPointerDown={(event) => startDrag(event, node)}
                                     onPointerMove={moveDrag}
                                     onPointerUp={endDrag}
@@ -244,27 +291,106 @@ export default function EvidenceBoard({
                         </div>
                     </div>
 
-                    {selectedNode && (
-                        <section className="evidence-inspector">
-                            <h4>{selectedNode.title}</h4>
-                            <p>{selectedNode.description}</p>
+            {selectedNode && (
+                <section className="evidence-inspector">
+                    <h4>{selectedNode.title}</h4>
+                    <p>{selectedNode.description}</p>
 
-                            {visibleConnections
-                                .filter(
-                                    (connection) =>
-                                        connection.from === selectedId ||
-                                        connection.to === selectedId,
-                                )
-                                .map((connection) => (
-                                    <p
-                                        className="connection-description"
-                                        key={`${connection.from}-${connection.to}`}
+                    <div className="connection-controls">
+                        <label htmlFor="connection-target">
+                            Connect to another clue
+                        </label>
+                        <select
+                            id="connection-target"
+                            value={validTarget ? targetId : ''}
+                            disabled={connectionTargets.length === 0}
+                            onChange={(event) =>
+                                setTargetId(event.target.value)
+                            }
+                        >
+                            <option value="">
+                                {connectionTargets.length === 0
+                                    ? 'No more clues to connect'
+                                    : 'Select a clue'}
+                            </option>
+                            {connectionTargets.map((node) => (
+                                <option key={node.id} value={node.id}>
+                                    {node.title}
+                                </option>
+                            ))}
+                        </select>
+                        <button
+                            type="button"
+                            disabled={!validTarget}
+                            onClick={() => {
+                                if (!selectedId || !validTarget) return;
+                                onConnect(selectedId, targetId);
+                                setTargetId('');
+                            }}
+                        >
+                            Connect
+                        </button>
+                    </div>
+
+                    {visibleConnections
+                        .filter(
+                            (connection) =>
+                                connection.from === selectedId ||
+                                connection.to === selectedId,
+                        )
+                        .map((connection) => {
+                            const otherNode =
+                                connection.from === selectedId
+                                    ? connection.toNode
+                                    : connection.fromNode;
+
+                            return (
+                                <div
+                                    className="connection-row"
+                                    key={`${connection.from}-${connection.to}`}
+                                >
+                                    <div>
+                                        <span> {otherNode.title}</span>
+
+                                        <small
+                                            className="connection-status"
+                                            data-status={connection.status ?? 'unverified'}
+                                        >
+                                            {connection.status ?? 'unverified'}
+                                        </small>
+
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setVerificationFeedback(
+                                                onVerify(connection.from, connection.to),
+                                            );
+                                        }}
                                     >
-                                        ↳ {connection.label}
-                                    </p>
-                                ))}
-                        </section>
+                                        Verify
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            onDisconnect(
+                                                connection.from,
+                                                connection.to,
+                                            )
+                                        }
+                                    >
+                                        Remove
+                                    </button>
+                                </div>
+                            );
+                        })}
+                    {verificationFeedback && (
+                        <p className="verification-feedback" role="status">
+                            {verificationFeedback}
+                        </p>
                     )}
+                </section>
+            )}
                 </>
             )}
         </div>

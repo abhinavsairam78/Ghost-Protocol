@@ -1,3 +1,4 @@
+import type { PlayerConnection } from './EvidenceBoard';
 export type ReportEnding = 'partial' | 'supported';
 
 export type SavedProgress = {
@@ -11,6 +12,7 @@ export type SavedProgress = {
   includeAnnexSignIn: boolean;
   caseOneCompleted: boolean;
   reportEnding: ReportEnding | null;
+  playerConnections: PlayerConnection[];
 };
 
 const SAVE_KEY = 'ghost-protocol:first-case:v1';
