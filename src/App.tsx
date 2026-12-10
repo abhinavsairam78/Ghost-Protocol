@@ -24,16 +24,22 @@ import type {
 } from './EvidenceBoard';
 
 import { validateConnection } from './connectionValidator';
+import InvestigationTimeline from './InvestigationTimeline';
+import type { TimelineEvent } from './InvestigationTimeline';
+import HighlightedText from './HighlightedText';
+import PersonnelApp from './PersonnelApp';
+import type { PersonnelFinding } from './PersonnelApp';
 
 
 
-type DesktopApp = 'files' | 'messages' | 'calendar' | 'evidence';
+type DesktopApp = 'files' | 'messages' | 'calendar' | 'evidence' | 'personnel';
 type Screen = 'cases' | 'boot' | 'case-one' | 'case-two';
 const appTitles: Record<DesktopApp, string> = {
   files: 'Files',
   messages: 'Messages',
   calendar: 'Calendar',
   evidence: 'Evidence',
+  personnel: 'Personnel',
 };
 
 export default function App() {
@@ -59,6 +65,8 @@ export default function App() {
   const [selectedDocumentId, setSelectedDocumentId] = useState<string | null>(
     initialProgress.openedDocumentId ?? null,
   );
+  const [searchQuery, setSearchQuery] = useState('');
+  const [recentDocumentIds, setRecentDocumentIds] = useState<string[]>([]);
   const [savedEvidenceIds, setSavedEvidenceIds] = useState(
     initialProgress.savedEvidenceIds ?? [],
   );
@@ -143,8 +151,12 @@ export default function App() {
 
   function openDocument(id: string) {
     playClick();
-
     setSelectedDocumentId(id);
+
+    setRecentDocumentIds((previous) => [
+      id,
+      ...previous.filter((documentId) => documentId !== id),
+    ].slice(0, 4));
 
     if (id === caseDocument.id) {
       if (openedDocumentId !== caseDocument.id) {
@@ -221,6 +233,19 @@ export default function App() {
     (file) => file.id === selectedDocumentId,
   )
 
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  const filteredFiles = archiveFiles.filter(
+    (file) =>
+      file.title.toLowerCase().includes(normalizedQuery) ||
+      file.text.toLowerCase().includes(normalizedQuery),
+  );
+
+  const recentFiles = recentDocumentIds.flatMap((id) => {
+    const file = archiveFiles.find((entry) => entry.id === id);
+    return file ? [file] : [];
+  });
+
   const testedTheory = theories.find((theory) => theory.id === testedTheoryId);
   function saveEvidence(id: string) {
     if (savedEvidenceIds.includes(id)) return;
@@ -252,6 +277,8 @@ export default function App() {
     setIncludeAnnexSignIn(false);
     setNotification(null);
     setPlayerConnections([]);
+    setRecentDocumentIds([]);
+    setSearchQuery('');
   }
   const messageUnlocked = openedDocumentId === message.unlockAfterOpening;
   const messageCount = Number(messageUnlocked) + Number(revisionSaved) + Number(vaultLogSaved) + Number(courierMatchSaved);
@@ -364,6 +391,147 @@ export default function App() {
     },
   ];
 
+  const timelineEvents: TimelineEvent[] = [
+    {
+      id: 'original-handoff',
+      time: '09:00 AM',
+      minute: 540,
+      title: 'Original archive handoff',
+      description: 'The archive handoff was originally scheduled for 9:00 AM before being moved to 9:30 AM.',
+      source: 'Calendar revision',
+      category: 'confirmed',
+      requiredEvidence: [meeting.revisionId],
+    },
+    {
+      id: 'archivist-sign-id',
+      time: '09:24 AM',
+      minute: 564,
+      title: 'Archivist enters East Vault',
+      description: 'The East Vault access log records the archivist signing in at 9:24 AM.',
+      source: 'East Vault transfer log',
+      category: 'confirmed',
+      requiredEvidence: [vaultLog.id],
+    },
+    {
+      id: 'records-transfer',
+      time: '09:27 AM',
+      minute: 567,
+      title: 'Missing records marked for transfer',
+      description: 'Records A-17, A-22 and A-31 were listed for transfer to Restoration Annex.',
+      source: 'East Vault transfer log',
+      category: 'confirmed',
+      requiredEvidence: [vaultLog.id],
+    },
+    {
+      id: 'revised-handoff',
+      time: '09:30 AM',
+      minute: 570,
+      title: 'Revised handoff time',
+      description: 'The revised meeting was scheduled for 9:30 AM. The calendar does not confirm who attended.',
+      source: 'Calendar revision',
+      category: 'confirmed',
+      requiredEvidence: [meeting.revisionId],
+    },
+    {
+      id: 'badge-transfer',
+      time: '09:30 AM',
+      minute: 570,
+      title: 'Reported transfer of badge C-04',
+      description: 'Dev Malik claims that he lent his assigned courier badge to Tara Bose.',
+      source: 'Dev Malik’s statement',
+      category: 'reported',
+      requiredEvidence: [courierStatement.id],
+    },
+    {
+      id: 'annex-delivery',
+      time: '09:42 AM',
+      minute: 582,
+      title: 'Records arrive at Restoration Annex',
+      description: 'All three missing records were received under courier badge C-04.',
+      source: 'Annex sign-in sheet',
+      category: 'confirmed',
+      requiredEvidence: [annexSignIn.id],
+    },
+    {
+      id: 'courier-identification',
+      time: '09:42 AM',
+      minute: 582,
+      title: 'Tara identified as courier',
+      description: 'The Annex clerk records checking Tara Bose’s staff ID before accepting the delivery.',
+      source: 'Annex sign-in sheet',
+      category: 'confirmed',
+      requiredEvidence: [annexSignIn.id],
+    },
+    {
+      id: 'unresolved-disappearance',
+      time: 'After 09:24 AM',
+      minute: 583,
+      title: 'Archivist’s whereabouts unresolved',
+      description: 'The collected records establish the delivery route, but the archivist’s movements after the East Vault sign-in remain unresolved.',
+      source: 'Comparison of vault and Annex records',
+      category: 'unknown',
+      requiredEvidence: [
+        vaultLog.id,
+        annexReply.id,
+        annexSignIn.id,
+      ],
+    },
+  ];
+
+  const personnelFindings: PersonnelFinding[] = [
+    {
+      id: 'mira-revision',
+      personId: 'mira',
+      title: 'Meeting time changed.',
+      description: 'The calender revision records Mira changing the handoff from 9:00 AM to 9:30 AM.',
+      requiredEvidence: [meeting.revisionId],
+    },
+
+    {
+      id: 'mira-motive',
+      personId: 'mira',
+      title: 'Stated reason for the change',
+      description: recoveredDraft.text,
+      requiredEvidence: [recoveredDraft.id],
+    },
+    {
+      id: 'dev-badge',
+      personId: 'dev',
+      title: 'Badge C-04 assigned',
+      description: courierRoster.evidence,
+      requiredEvidence: [courierRoster.id],
+    },
+    {
+      id: 'dev-statment',
+      personId: 'dev',
+      title: 'Courier statement',
+      description: courierStatement.text,
+      requiredEvidence: [courierStatement.id],
+    },
+    {
+      id: 'tara-statement',
+      personId: 'tara',
+      title: 'Reported badge transfer',
+      description: 'Dev claims that Tara borrowed his courier badge at 9:30 AM.',
+      requiredEvidence: [courierStatement.id],
+    },
+    {
+      id: 'tara-delivery',
+      personId: 'tara',
+      title: 'Delivery corroborated',
+      description: annexSignIn.text,
+      requiredEvidence: [annexSignIn.id],
+    },
+    {
+      id: 'leena-sgin-in',
+      personId: 'leena',
+      title: 'Recorded identity verification',
+      description: 'Leena records checking Taras Staff ID before receiving the missing archive records.',
+      requiredEvidence: [annexSignIn.id],
+    },
+  ];
+
+
   if (screen === 'boot') {
     return <BootScreen onComplete={() => setScreen('case-one')} />;
   }
@@ -474,470 +642,531 @@ export default function App() {
 
     return result.explanation;
   }
-return (
-  <main className="desktop archive-workstation">
-    <header className="workstation-header">
-      <div>
-        <p className="workstation-label">Ghost Protocol / Archive workstation</p>
-        <h1>{briefing.title}</h1>
-      </div>
-
-      <div className="workstation-actions">
-        <button
-          type="button"
-          className="audio-toggle"
-          aria-pressed={isMuted}
-          onClick={() => setIsMuted((previous) => !previous)}
-        >
-          {isMuted ? 'Sound off' : 'Sound on'}
-        </button>
-        <button type="button" onClick={() => setScreen('cases')}>
-          Back to cases
-        </button>
-        <button type="button" onClick={restartCase}>
-          Restart case
-        </button>
-      </div>
-
-      <div className="workstation-objective">
-        <p>{briefing.objective}</p>
-        <details>
-          <summary>Case briefing</summary>
-          <p>{briefing.summary}</p>
-        </details>
-      </div>
-    </header>
-
-    <nav className="taskbar" aria-label="Desktop apps">
-      <button type="button" aria-pressed={activeApp === 'files'}
-        onClick={() => setActiveApp('files')}>
-        Files
-      </button>
-      <button type="button" aria-pressed={activeApp === 'messages'}
-        onClick={() => setActiveApp('messages')}>
-        Messages{messageCount > 0 ? ` (${messageCount})` : ''}
-      </button>
-      <button type="button" aria-pressed={activeApp === 'calendar'}
-        onClick={() => setActiveApp('calendar')}>
-        Calendar
-      </button>
-      <button type="button" aria-pressed={activeApp === 'evidence'}
-        onClick={() => setActiveApp('evidence')}>
-        Evidence{savedEvidenceIds.length > 0 ? ` (${savedEvidenceIds.length})` : ''}
-      </button>
-    </nav>
-
-    <div
-      className="app-window"
-      data-app={activeApp}
-      role="region"
-      aria-labelledby="app-window-title"
-    >
-      <header className="window-titlebar">
-        <h2 id="app-window-title">{appTitles[activeApp]}</h2>
-      </header>
-
-      {activeApp === 'files' ? (
-        <section className="file-browser">
-          <ul className="file-list" aria-label="Archive files">
-            {archiveFiles.map((file) => (
-              <li key={file.id}>
-                <button
-                  type="button"
-                  aria-pressed={selectedDocumentId === file.id}
-                  onClick={() => openDocument(file.id)}
-                >
-                  {file.title}
-                </button>
-              </li>
-            ))}
-          </ul>
-
-          {selectedDocument ? (
-            <article className="open-document">
-              <h3>{selectedDocument.title}</h3>
-              <p>{selectedDocument.text}</p>
-              {selectedDocument.id === 'printed-index' && (
-                <fieldset disabled={catalogueEvidenceSaved}>
-                  <legend>{catalogueCheck.question}</legend>
-
-                  {catalogueCheck.locations.map((location) => (
-                    <button
-                      key={location}
-                      type="button"
-                      onClick={() => {
-                        if (location !== catalogueCheck.answer) {
-                          setCatalogueFeedback('Check the three refence numbers again');
-                          return;
-                        }
-
-                        saveEvidence(catalogueCheck.id);
-                        setCatalogueFeedback('');
-                      }}
-                    >
-                      {location}
-                    </button>
-                  ))}
-
-                  <p role="status">
-                    {catalogueEvidenceSaved ? 'Evidence saved.' : catalogueFeedback}
-                  </p>
-                </fieldset>
-              )}
-              {selectedDocument.id === 'printed-index' && catalogueEvidenceSaved && (
-                <button type="button" onClick={() => openDocument(vaultLog.id)}>
-                  Open recovered East Vault log
-                </button>
-              )}
-              {selectedDocument.id === vaultLog.id && (
-                <button
-                  type="button"
-                  disabled={vaultLogSaved}
-                  onClick={() => saveEvidence(vaultLog.id)}
-                >
-                  {vaultLogSaved ? 'Evidence saved' : 'Save log as evidence'}
-                </button>
-              )}
-              {selectedDocument.id === vaultLog.id && vaultLogSaved && !annexReplySaved && (
-                <button type="button" onClick={() => setActiveApp('messages')}>
-                  Open the Annex reply in messages
-                </button>
-              )}
-
-              {selectedDocument.id === courierRoster.id && (
-                <fieldset disabled={courierMatchSaved}>
-                  <legend>Who was assigned badge {courierRoster.badge}?</legend>
-
-                  {courierRoster.choices.map((name) => (
-                    <button
-                      key={name}
-                      type="button"
-                      onClick={() => {
-                        if (name !== courierRoster.answer) {
-                          setCourierFeedback('Compare the badge number with the roster.');
-                          return;
-                        }
-
-                        saveEvidence(courierRoster.id);
-                        setCourierFeedback('');
-                      }}
-                    >
-                      {name}
-                    </button>
-                  ))}
-
-                  <p role="status">
-                    {courierMatchSaved ? 'Evidence saved.' : courierFeedback}
-                  </p>
-                </fieldset>
-              )}
-              {selectedDocument.id === courierRoster.id &&
-                courierMatchSaved &&
-                !courierStatementSaved && (
-                  <button type="button" onClick={() => setActiveApp('messages')}>
-                    Read Dev&apos;s statement in Messages
-                  </button>
-                )}
-              {selectedDocument.id === annexSignIn.id && (
-                <button
-                  type="button"
-                  disabled={annexSignInSaved}
-                  onClick={() => saveEvidence(annexSignIn.id)}
-                >
-                  {annexSignInSaved ? 'Evidence saved' : 'Save sign-in sheet as evidence'}
-                </button>
-              )}
-            </article>
-          ) : (
-            <div className="document-empty">
-              <p>{openedDocumentId === null ? briefing.firstlead : 'Select a file to read it.'}</p>
-            </div>
-          )}
-        </section>
-      ) : activeApp === 'messages' ? (
-        <section>
-          <p>{messageUnlocked ? message.text : 'No messages.'}</p>
-          {revisionSaved && (
-            <article>
-              <h3>{recoveredDraft.title}</h3>
-              <p>{recoveredDraft.text}</p>
-              <button
-                type="button"
-                disabled={draftSaved}
-                onClick={() => saveEvidence(recoveredDraft.id)}
-              >
-                {draftSaved ? 'Evidence saved' : 'Save draft as evidence'}
-              </button>
-              {draftSaved && !catalogueEvidenceSaved && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    openDocument('catalogue-log');
-                    setActiveApp('files');
-                  }}
-                >
-                  check the catalogue log
-                </button>
-              )}
-            </article>
-          )}
-          {vaultLogSaved && (
-            <article>
-              <h3>{annexReply.title}</h3>
-              <p>{annexReply.text}</p>
-              <button
-                type="button"
-                disabled={annexReplySaved}
-                onClick={() => saveEvidence(annexReply.id)}
-              >
-                {annexReplySaved ? 'Evidence saved' : 'Save Annex receipt as evidence'}
-              </button>
-              {annexReplySaved && !courierMatchSaved && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    openDocument(courierRoster.id);
-                    setActiveApp('files');
-                  }}
-                >
-                  Open courier Roster
-                </button>
-              )}
-            </article>
-          )}
-          {courierMatchSaved && (
-            <article>
-              <h3>{courierStatement.title}</h3>
-              <p>{courierStatement.text}</p>
-              <button
-                type="button"
-                disabled={courierStatementSaved}
-                onClick={() => saveEvidence(courierStatement.id)}
-              >
-                {courierStatementSaved ? 'Evidence saved.' : 'Save statement as evidence'}
-              </button>
-              {courierStatementSaved && !annexSignInSaved && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    openDocument(annexSignIn.id);
-                    setActiveApp('files');
-                  }}
-                >
-                  Open Annex Sign-in
-                </button>
-              )}
-            </article>
-          )}
-        </section>
-      ) : activeApp === 'calendar' ? (
-        <section>
-          <h3>{meeting.title}</h3>
-          <p>Scheduled for {meeting.currentTime}</p>
-
-          <details>
-            <summary>Revision history</summary>
-            <p>
-              {meeting.changedBy} moved this meeting from{' '}
-              {meeting.originalTime} to {meeting.currentTime}.
-            </p>
-            <button
-              disabled={revisionSaved}
-              onClick={() => saveEvidence(meeting.revisionId)}
-            >
-              {revisionSaved ? 'Evidence saved' : 'Save as evidence'}
-            </button>
-            {revisionSaved && !draftSaved && (
-              <div>
-                <p role="status">A recovered draft is available in Messages.</p>
-                <button
-                  type="button"
-                  onClick={() => setActiveApp('messages')}
-                >
-                  Open Messages
-                </button>
-              </div>
-            )}
-          </details>
-        </section>
-      ) : (
-        <section>
-          {savedEvidenceIds.length === 0 && (
-            <p>No evidence collected yet.</p>
-          )}
-          {revisionSaved && (
-            <article>
-              <h3>{meeting.title} · Calendar revision</h3>
-              <p>
-                {meeting.changedBy} moved the meeting from{' '}
-                {meeting.originalTime} to {meeting.currentTime}.
-              </p>
-            </article>
-          )}
-          {draftSaved && (
-            <article>
-              <h3>{recoveredDraft.title}</h3>
-              <p>{recoveredDraft.text}</p>
-            </article>
-          )}
-          {catalogueEvidenceSaved && (
-            <article>
-              <h3>Catalogue cross-check</h3>
-              <p>{catalogueCheck.evidence}</p>
-            </article>
-          )}
-          {vaultLogSaved && (
-            <article>
-              <h3>East Vault transfer log</h3>
-              <p>{vaultLog.text}</p>
-            </article>
-          )}
-          {annexReplySaved && (
-            <article>
-              <h3>Restoration Annex intake receipt</h3>
-              <p>{annexReply.text}</p>
-            </article>
-          )}
-          {courierMatchSaved && (
-            <article>
-              <h3>Courier badge match</h3>
-              <p>{courierRoster.evidence}</p>
-            </article>
-          )}
-          {courierStatementSaved && (
-            <article>
-              <h3>{courierStatement.title}</h3>
-              <p>{courierStatement.text}</p>
-            </article>
-          )}
-          {annexSignInSaved && (
-            <article>
-              <h3>Annex sign-in sheet</h3>
-              <p>{annexSignIn.text}</p>
-            </article>
-          )}
-          <EvidenceBoard
-            nodes={evidenceNodes.filter((node) =>
-              savedEvidenceIds.includes(node.id)
-            )}
-            playerConnections={playerConnections}
-            onConnect={connectEvidence}
-            onDisconnect={disconnectEvidence}
-            onVerify={verifyEvidenceConnection}
-          />
-          <h3>Test a theory</h3>
-          {!revisionSaved && <p>Save the calender revision to test a theory.</p>}
-
-          {theories.map((theory) => (
-            <button
-              key={theory.id}
-              type="button"
-              disabled={!revisionSaved}
-              onClick={() => setTestedTheoryId(theory.id)}
-            >
-              {theory.claim}
-            </button>
-          ))}
-
-          <p role="status">
-            {testedTheory?.id === 'dev-delivered-records' && annexSignInSaved
-              ? 'Contradicted. The Annex clerk checked Taras staff ID and recorded her as the courier for the 9:42 AM delivery.'
-              : testedTheory?.id === 'dev-delivered-records' && courierStatementSaved
-                ? 'Disputed. dev says Tara borrowed C-04. Check the Annex sign-in sheet for independent confirmation.'
-                : testedTheory?.id === 'dev-delivered-records' && !courierMatchSaved
-                  ? 'Check the Annex receipt against the courier roster first.'
-                  : testedTheory?.id === 'protect-the-archive' && draftSaved
-                    ? 'Supported. The revision confirms the timing change, and the draft explains Miras stated reason.'
-                    : testedTheory?.feedback}
-          </p>
-          <h3>Case report</h3>
-          <p>Attach the evidence you want to submit.</p>
-
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!revisionSaved || !includeRevision) return;
-
-              setReportEnding(
-                draftSaved && includeDraft ? 'supported' : 'partial',
-              );
-              if (reportAttachments.every(({ saved, checked }) => saved && checked)) {
-                setCaseOneCompleted(true);
-                playCompletion();
-              }
-            }}
-          >
-            {reportAttachments.map(({ id, label, saved, checked, setChecked }) => (
-              <div key={id}>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    disabled={!saved}
-                    onChange={(event) => {
-                      setChecked(event.currentTarget.checked);
-                      setReportEnding(null);
-                    }}
-                  />
-                  {label}
-                </label>
-              </div>
-            ))}
-
-            <button type='submit' disabled={!revisionSaved || !includeRevision}>
-              submit report
-            </button>
-          </form>
-
-          <div role="status">
-            {reportEnding && (
-              <>
-                <h4>{reportComplete ? 'Case 01 complete' : 'Report submitted'}</h4>
-                <p>{endings[reportEnding]}</p>
-                {!reportComplete && (
-                  <p>You can keep investigating and submit an updated report.</p>
-                )}
-
-                {vaultLogSaved && includeVaultLog && <p>{endings.vaultFinding}</p>}
-                {annexReplySaved && includeAnnexReceipt && <p>{endings.annexFinding}</p>}
-                {annexSignInSaved && includeAnnexSignIn && <p>{endings.courierFinding}</p>}
-                {reportComplete && <p>{endings.completeFinding}</p>}
-              </>
-            )}
-          </div>
-        </section>
-      )}
-    </div>
-    {notification && (
-      <aside className="game-notification" aria-label="Incoming message">
-        <div className="notification-icon" aria-hidden="true">
-          mail
+  return (
+    <main className="desktop archive-workstation">
+      <header className="workstation-header">
+        <div>
+          <p className="workstation-label">Ghost Protocol / Archive workstation</p>
+          <h1>{briefing.title}</h1>
         </div>
-        <div className="notification-content">
-          <span className="notification-label">INCOMING TRANSMISSION</span>
 
-          <p role="status">{notification}</p>
-
+        <div className="workstation-actions">
           <button
             type="button"
-            onClick={() => {
-              setActiveApp('messages');
-              setNotification(null);
-            }}
+            className="audio-toggle"
+            aria-pressed={isMuted}
+            onClick={() => setIsMuted((previous) => !previous)}
           >
-            Open message
+            {isMuted ? 'Sound off' : 'Sound on'}
+          </button>
+          <button type="button" onClick={() => setScreen('cases')}>
+            Back to cases
+          </button>
+          <button type="button" onClick={restartCase}>
+            Restart case
           </button>
         </div>
-        <button
-          className="notification-close"
-          type="button"
-          aria-label="Dismiss notification"
-          onClick={() => setNotification(null)}
-        >
-          x
+
+        <div className="workstation-objective">
+          <p>{briefing.objective}</p>
+          <details>
+            <summary>Case briefing</summary>
+            <p>{briefing.summary}</p>
+          </details>
+        </div>
+      </header>
+
+      <nav className="taskbar" aria-label="Desktop apps">
+        <button type="button" aria-pressed={activeApp === 'files'}
+          onClick={() => setActiveApp('files')}>
+          Files
         </button>
-      </aside>
-    )}
-  </main>
-);
+        <button type="button" aria-pressed={activeApp === 'messages'}
+          onClick={() => setActiveApp('messages')}>
+          Messages{messageCount > 0 ? ` (${messageCount})` : ''}
+        </button>
+        <button type="button" aria-pressed={activeApp === 'calendar'}
+          onClick={() => setActiveApp('calendar')}>
+          Calendar
+        </button>
+        <button type="button" aria-pressed={activeApp === 'evidence'}
+          onClick={() => setActiveApp('evidence')}>
+          Evidence{savedEvidenceIds.length > 0 ? ` (${savedEvidenceIds.length})` : ''}
+        </button>
+        <button type="button" aria-pressed={activeApp === 'personnel'}
+          onClick={() => setActiveApp('personnel')}>
+          Personnel
+        </button>
+      </nav>
+
+      <div
+        className="app-window"
+        data-app={activeApp}
+        role="region"
+        aria-labelledby="app-window-title"
+      >
+        <header className="window-titlebar">
+          <h2 id="app-window-title">{appTitles[activeApp]}</h2>
+        </header>
+
+        {activeApp === 'files' ? (
+          <section className="file-browser">
+            <aside className="archive-sidebar">
+              <div className="archive-search">
+                <label htmlFor="archive-search-input">Search archive</label>
+
+                <input
+                  id="archive-search-input"
+                  type="search"
+                  placeholder="Filename or keyword..."
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                />
+
+                <small role="status">
+                  {filteredFiles.length} of {archiveFiles.length} files
+                </small>
+              </div>
+              {!normalizedQuery && recentFiles.length > 0 && (
+                <section className="recent-files">
+                  <h3>Recently opened</h3>
+
+                  {recentFiles.map((file) => (
+                    <button
+                      key={file.id}
+                      type="button"
+                      onClick={() => openDocument(file.id)}
+                    >
+                      <span aria-hidden="true">📄</span>
+                      {file.title}
+                    </button>
+                  ))}
+                </section>
+              )}
+
+              <h3 className="archive-folder-title">Archive files</h3>
+
+              <ul className="file-list" aria-label="Archive files">
+                {filteredFiles.map((file) => (
+                  <li key={file.id}>
+                    <button
+                      type="button"
+                      aria-pressed={selectedDocumentId === file.id}
+                      onClick={() => openDocument(file.id)}
+                    >
+                      <span className="file-icon" aria-hidden="true">📄</span>
+                      {file.title}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+
+              {filteredFiles.length === 0 && (
+                <p className="archive-no-results">
+                  No matching documents.
+                </p>
+              )}
+            </aside>
+
+            {selectedDocument ? (
+              <article className="open-document">
+                <h3>{selectedDocument.title}</h3>
+                <p>
+                  <HighlightedText
+                    text={selectedDocument.text}
+                    query={searchQuery}
+                  />
+                </p>
+                {selectedDocument.id === 'printed-index' && (
+                  <fieldset disabled={catalogueEvidenceSaved}>
+                    <legend>{catalogueCheck.question}</legend>
+
+                    {catalogueCheck.locations.map((location) => (
+                      <button
+                        key={location}
+                        type="button"
+                        onClick={() => {
+                          if (location !== catalogueCheck.answer) {
+                            setCatalogueFeedback('Check the three refence numbers again');
+                            return;
+                          }
+
+                          saveEvidence(catalogueCheck.id);
+                          setCatalogueFeedback('');
+                        }}
+                      >
+                        {location}
+                      </button>
+                    ))}
+
+                    <p role="status">
+                      {catalogueEvidenceSaved ? 'Evidence saved.' : catalogueFeedback}
+                    </p>
+                  </fieldset>
+                )}
+                {selectedDocument.id === 'printed-index' && catalogueEvidenceSaved && (
+                  <button type="button" onClick={() => openDocument(vaultLog.id)}>
+                    Open recovered East Vault log
+                  </button>
+                )}
+                {selectedDocument.id === vaultLog.id && (
+                  <button
+                    type="button"
+                    disabled={vaultLogSaved}
+                    onClick={() => saveEvidence(vaultLog.id)}
+                  >
+                    {vaultLogSaved ? 'Evidence saved' : 'Save log as evidence'}
+                  </button>
+                )}
+                {selectedDocument.id === vaultLog.id && vaultLogSaved && !annexReplySaved && (
+                  <button type="button" onClick={() => setActiveApp('messages')}>
+                    Open the Annex reply in messages
+                  </button>
+                )}
+
+                {selectedDocument.id === courierRoster.id && (
+                  <fieldset disabled={courierMatchSaved}>
+                    <legend>Who was assigned badge {courierRoster.badge}?</legend>
+
+                    {courierRoster.choices.map((name) => (
+                      <button
+                        key={name}
+                        type="button"
+                        onClick={() => {
+                          if (name !== courierRoster.answer) {
+                            setCourierFeedback('Compare the badge number with the roster.');
+                            return;
+                          }
+
+                          saveEvidence(courierRoster.id);
+                          setCourierFeedback('');
+                        }}
+                      >
+                        {name}
+                      </button>
+                    ))}
+
+                    <p role="status">
+                      {courierMatchSaved ? 'Evidence saved.' : courierFeedback}
+                    </p>
+                  </fieldset>
+                )}
+                {selectedDocument.id === courierRoster.id &&
+                  courierMatchSaved &&
+                  !courierStatementSaved && (
+                    <button type="button" onClick={() => setActiveApp('messages')}>
+                      Read Dev&apos;s statement in Messages
+                    </button>
+                  )}
+                {selectedDocument.id === annexSignIn.id && (
+                  <button
+                    type="button"
+                    disabled={annexSignInSaved}
+                    onClick={() => saveEvidence(annexSignIn.id)}
+                  >
+                    {annexSignInSaved ? 'Evidence saved' : 'Save sign-in sheet as evidence'}
+                  </button>
+                )}
+              </article>
+            ) : (
+              <div className="document-empty">
+                <p>{openedDocumentId === null ? briefing.firstlead : 'Select a file to read it.'}</p>
+              </div>
+            )}
+          </section>
+        ) : activeApp === 'messages' ? (
+          <section>
+            <p>{messageUnlocked ? message.text : 'No messages.'}</p>
+            {revisionSaved && (
+              <article>
+                <h3>{recoveredDraft.title}</h3>
+                <p>{recoveredDraft.text}</p>
+                <button
+                  type="button"
+                  disabled={draftSaved}
+                  onClick={() => saveEvidence(recoveredDraft.id)}
+                >
+                  {draftSaved ? 'Evidence saved' : 'Save draft as evidence'}
+                </button>
+                {draftSaved && !catalogueEvidenceSaved && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      openDocument('catalogue-log');
+                      setActiveApp('files');
+                    }}
+                  >
+                    check the catalogue log
+                  </button>
+                )}
+              </article>
+            )}
+            {vaultLogSaved && (
+              <article>
+                <h3>{annexReply.title}</h3>
+                <p>{annexReply.text}</p>
+                <button
+                  type="button"
+                  disabled={annexReplySaved}
+                  onClick={() => saveEvidence(annexReply.id)}
+                >
+                  {annexReplySaved ? 'Evidence saved' : 'Save Annex receipt as evidence'}
+                </button>
+                {annexReplySaved && !courierMatchSaved && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      openDocument(courierRoster.id);
+                      setActiveApp('files');
+                    }}
+                  >
+                    Open courier Roster
+                  </button>
+                )}
+              </article>
+            )}
+            {courierMatchSaved && (
+              <article>
+                <h3>{courierStatement.title}</h3>
+                <p>{courierStatement.text}</p>
+                <button
+                  type="button"
+                  disabled={courierStatementSaved}
+                  onClick={() => saveEvidence(courierStatement.id)}
+                >
+                  {courierStatementSaved ? 'Evidence saved.' : 'Save statement as evidence'}
+                </button>
+                {courierStatementSaved && !annexSignInSaved && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      openDocument(annexSignIn.id);
+                      setActiveApp('files');
+                    }}
+                  >
+                    Open Annex Sign-in
+                  </button>
+                )}
+              </article>
+            )}
+          </section>
+        ) : activeApp === 'calendar' ? (
+          <section>
+            <h3>{meeting.title}</h3>
+            <p>Scheduled for {meeting.currentTime}</p>
+
+            <details>
+              <summary>Revision history</summary>
+              <p>
+                {meeting.changedBy} moved this meeting from{' '}
+                {meeting.originalTime} to {meeting.currentTime}.
+              </p>
+              <button
+                disabled={revisionSaved}
+                onClick={() => saveEvidence(meeting.revisionId)}
+              >
+                {revisionSaved ? 'Evidence saved' : 'Save as evidence'}
+              </button>
+              {revisionSaved && !draftSaved && (
+                <div>
+                  <p role="status">A recovered draft is available in Messages.</p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveApp('messages')}
+                  >
+                    Open Messages
+                  </button>
+                </div>
+              )}
+            </details>
+          </section>
+        ) : activeApp === 'personnel' ? (
+          <PersonnelApp
+            findings={personnelFindings}
+            savedEvidenceIds={savedEvidenceIds}
+          />
+        ) : (
+          <section>
+            {savedEvidenceIds.length === 0 && (
+              <p>No evidence collected yet.</p>
+            )}
+            {revisionSaved && (
+              <article>
+                <h3>{meeting.title} · Calendar revision</h3>
+                <p>
+                  {meeting.changedBy} moved the meeting from{' '}
+                  {meeting.originalTime} to {meeting.currentTime}.
+                </p>
+              </article>
+            )}
+            {draftSaved && (
+              <article>
+                <h3>{recoveredDraft.title}</h3>
+                <p>{recoveredDraft.text}</p>
+              </article>
+            )}
+            {catalogueEvidenceSaved && (
+              <article>
+                <h3>Catalogue cross-check</h3>
+                <p>{catalogueCheck.evidence}</p>
+              </article>
+            )}
+            {vaultLogSaved && (
+              <article>
+                <h3>East Vault transfer log</h3>
+                <p>{vaultLog.text}</p>
+              </article>
+            )}
+            {annexReplySaved && (
+              <article>
+                <h3>Restoration Annex intake receipt</h3>
+                <p>{annexReply.text}</p>
+              </article>
+            )}
+            {courierMatchSaved && (
+              <article>
+                <h3>Courier badge match</h3>
+                <p>{courierRoster.evidence}</p>
+              </article>
+            )}
+            {courierStatementSaved && (
+              <article>
+                <h3>{courierStatement.title}</h3>
+                <p>{courierStatement.text}</p>
+              </article>
+            )}
+            {annexSignInSaved && (
+              <article>
+                <h3>Annex sign-in sheet</h3>
+                <p>{annexSignIn.text}</p>
+              </article>
+            )}
+            <EvidenceBoard
+              nodes={evidenceNodes.filter((node) =>
+                savedEvidenceIds.includes(node.id)
+              )}
+              playerConnections={playerConnections}
+              onConnect={connectEvidence}
+              onDisconnect={disconnectEvidence}
+              onVerify={verifyEvidenceConnection}
+            />
+            <InvestigationTimeline
+              events={timelineEvents}
+              savedEvidenceIds={savedEvidenceIds}
+            />
+            <h3>Test a theory</h3>
+            {!revisionSaved && <p>Save the calender revision to test a theory.</p>}
+
+            {theories.map((theory) => (
+              <button
+                key={theory.id}
+                type="button"
+                disabled={!revisionSaved}
+                onClick={() => setTestedTheoryId(theory.id)}
+              >
+                {theory.claim}
+              </button>
+            ))}
+
+            <p role="status">
+              {testedTheory?.id === 'dev-delivered-records' && annexSignInSaved
+                ? 'Contradicted. The Annex clerk checked Taras staff ID and recorded her as the courier for the 9:42 AM delivery.'
+                : testedTheory?.id === 'dev-delivered-records' && courierStatementSaved
+                  ? 'Disputed. dev says Tara borrowed C-04. Check the Annex sign-in sheet for independent confirmation.'
+                  : testedTheory?.id === 'dev-delivered-records' && !courierMatchSaved
+                    ? 'Check the Annex receipt against the courier roster first.'
+                    : testedTheory?.id === 'protect-the-archive' && draftSaved
+                      ? 'Supported. The revision confirms the timing change, and the draft explains Miras stated reason.'
+                      : testedTheory?.feedback}
+            </p>
+            <h3>Case report</h3>
+            <p>Attach the evidence you want to submit.</p>
+
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!revisionSaved || !includeRevision) return;
+
+                setReportEnding(
+                  draftSaved && includeDraft ? 'supported' : 'partial',
+                );
+                if (reportAttachments.every(({ saved, checked }) => saved && checked)) {
+                  setCaseOneCompleted(true);
+                  playCompletion();
+                }
+              }}
+            >
+              {reportAttachments.map(({ id, label, saved, checked, setChecked }) => (
+                <div key={id}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={!saved}
+                      onChange={(event) => {
+                        setChecked(event.currentTarget.checked);
+                        setReportEnding(null);
+                      }}
+                    />
+                    {label}
+                  </label>
+                </div>
+              ))}
+
+              <button type='submit' disabled={!revisionSaved || !includeRevision}>
+                submit report
+              </button>
+            </form>
+
+            <div role="status">
+              {reportEnding && (
+                <>
+                  <h4>{reportComplete ? 'Case 01 complete' : 'Report submitted'}</h4>
+                  <p>{endings[reportEnding]}</p>
+                  {!reportComplete && (
+                    <p>You can keep investigating and submit an updated report.</p>
+                  )}
+
+                  {vaultLogSaved && includeVaultLog && <p>{endings.vaultFinding}</p>}
+                  {annexReplySaved && includeAnnexReceipt && <p>{endings.annexFinding}</p>}
+                  {annexSignInSaved && includeAnnexSignIn && <p>{endings.courierFinding}</p>}
+                  {reportComplete && <p>{endings.completeFinding}</p>}
+                </>
+              )}
+            </div>
+          </section>
+        )}
+      </div>
+      {notification && (
+        <aside className="game-notification" aria-label="Incoming message">
+          <div className="notification-icon" aria-hidden="true">
+            mail
+          </div>
+          <div className="notification-content">
+            <span className="notification-label">INCOMING TRANSMISSION</span>
+
+            <p role="status">{notification}</p>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveApp('messages');
+                setNotification(null);
+              }}
+            >
+              Open message
+            </button>
+          </div>
+          <button
+            className="notification-close"
+            type="button"
+            aria-label="Dismiss notification"
+            onClick={() => setNotification(null)}
+          >
+            x
+          </button>
+        </aside>
+      )}
+    </main>
+  );
 }
