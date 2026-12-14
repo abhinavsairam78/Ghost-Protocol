@@ -3,6 +3,7 @@ import { loadProgress, saveProgress, type ReportEnding } from './saveProgress';
 import { firstCase } from './cases/firstCase';
 import './App.css';
 import CaseTwo from './CaseTwo';
+import { loadCaseTwoReportSubmitted } from './saveCaseTwoProgress';
 import BootScreen from './BootScreen';
 import {
   initializeAudio,
@@ -16,6 +17,8 @@ import {
   setAudioMuted,
 } from './audio';
 import EvidenceBoard from './EvidenceBoard';
+import CaseThree from './CaseThree';
+
 
 import type {
   EvidenceNode,
@@ -29,11 +32,12 @@ import type { TimelineEvent } from './InvestigationTimeline';
 import HighlightedText from './HighlightedText';
 import PersonnelApp from './PersonnelApp';
 import type { PersonnelFinding } from './PersonnelApp';
+import type { DialogueQuestion } from './cases/dialogues';
 
 
 
 type DesktopApp = 'files' | 'messages' | 'calendar' | 'evidence' | 'personnel';
-type Screen = 'cases' | 'boot' | 'case-one' | 'case-two';
+type Screen = 'cases' | 'boot' | 'case-one' | 'case-two' | 'case-three';
 const appTitles: Record<DesktopApp, string> = {
   files: 'Files',
   messages: 'Messages',
@@ -46,6 +50,13 @@ export default function App() {
   const [activeApp, setActiveApp] = useState<DesktopApp>('files');
   const [initialProgress] = useState(loadProgress);
   const [playerConnections, setPlayerConnections] = useState<PlayerConnection[]>(initialProgress.playerConnections ?? []);
+  const [askedDialogueIds, setAskedDialogueIds] = useState<string[]>(initialProgress.askedDialogueIds ?? []);
+
+  function recordAskedQuestion(id: string) {
+    setAskedDialogueIds((previous) =>
+      previous.includes(id) ? previous : [...previous, id],
+    );
+  }
   const [screen, setScreen] = useState<Screen>('cases');
   const [isMuted, setIsMuted] = useState(false);
 
@@ -57,6 +68,9 @@ export default function App() {
       initialProgress.includeVaultLog === true &&
       initialProgress.includeAnnexReceipt === true &&
       initialProgress.includeAnnexSignIn === true),
+  );
+  const [caseTwoCompleted, setCaseTwoCompleted] = useState(
+    loadCaseTwoReportSubmitted,
   );
 
   const [openedDocumentId, setOpenedDocumentId] = useState<string | null>(
@@ -132,6 +146,7 @@ export default function App() {
       includeAnnexSignIn,
       caseOneCompleted,
       playerConnections,
+      askedDialogueIds,
     });
   }, [
     openedDocumentId,
@@ -145,6 +160,7 @@ export default function App() {
     includeAnnexSignIn,
     caseOneCompleted,
     playerConnections,
+    askedDialogueIds,
   ]);
 
   const { document: caseDocument, message, meeting, theories, recoveredDraft, endings, briefing, archiveDocuments, catalogueCheck, vaultLog, annexReply, courierRoster, courierStatement, annexSignIn, } = firstCase;
@@ -277,6 +293,7 @@ export default function App() {
     setIncludeAnnexSignIn(false);
     setNotification(null);
     setPlayerConnections([]);
+    setAskedDialogueIds([]);
     setRecentDocumentIds([]);
     setSearchQuery('');
   }
@@ -350,6 +367,14 @@ export default function App() {
       x: 75,
       y: 85,
     },
+    {
+      id: 'testimony:tara-badge',
+      title: 'Taras account of the badge transfer',
+      description: 'Tara says she borrowed Devs badge because hers would not scan.',
+      category: 'message',
+      x: 47.5,
+      y: 85,
+    },
   ];
 
   const expectedConnections: EvidenceConnection[] = [
@@ -389,7 +414,40 @@ export default function App() {
       to: annexSignIn.id,
       label: 'The clerks sign-in sheet corroborates Taras involvement.',
     },
+    {
+      from: courierStatement.id,
+      to: 'testimony:tara-badge',
+      label: 'Dev and tara consistent accounts of the badge loan. The annex sign-in is the seperate record that identifies who delivered the documents.',
+
+    },
+    {
+      from: 'testimony:tara-badge',
+      to: annexSignIn.id,
+      label: 'Tara says she borrowed C-04. The clerk seperately records checking Taras staff ID when she delivered the records at 9:42 AM. The sign-in sheet supports the delivery finding. It does not record the badge loan.',
+    },
   ];
+  const taraTestimonyId = 'testimony:tara-badge';
+
+  function hasSupportedConnection(firstId: string, secondId: string) {
+    return playerConnections.some(
+      ({ from, to, status }) =>
+        status === 'supported' &&
+        savedEvidenceIds.includes(from) &&
+        savedEvidenceIds.includes(to) &&
+        ((from === firstId && to === secondId) ||
+          (from === secondId && to === firstId)),
+    )
+  }
+
+  const badgeLoanCompared = hasSupportedConnection(
+    courierStatement.id,
+    taraTestimonyId,
+  );
+
+  const deliveryCorroborated = hasSupportedConnection(
+    taraTestimonyId,
+    annexSignIn.id,
+  );
 
   const timelineEvents: TimelineEvent[] = [
     {
@@ -531,6 +589,87 @@ export default function App() {
     },
   ];
 
+  const dialogueQuestions: DialogueQuestion[] = [
+    {
+      id: 'mira-introduction',
+      personId: 'mira',
+      question: 'What is your role in the archive?',
+      response: 'I coordinate archive transfers. Every scheduled handoff passes through my department.',
+      requiredEvidence: [],
+    },
+    {
+      id: 'mira-meeting',
+      personId: 'mira',
+      question: 'Why did you move the 9:00 AM handoff?',
+      response: 'The archivist needed additional time. I adjusted the schedule accordingly.',
+      requiredEvidence: [meeting.revisionId],
+    },
+    {
+      id: 'mira-draft',
+      personId: 'mira',
+      question: 'Your recovered draft mentions deleted records. Explains.',
+      response: 'There were inconsistencies in the catalogue. I wanted the archivist to preserve a copy before the originals disappeared.',
+      requiredEvidence: [recoveredDraft.id],
+    },
+    {
+      id: 'dev-introduction',
+      personId: 'dev',
+      question: 'What were your duties that morning?',
+      response: 'I was assigned to internal deliveries and dispatch coordination.',
+      requiredEvidence: [],
+    },
+    {
+      id: 'dev-badge',
+      personId: 'dev',
+      question: 'The Annex receipt records your badge. Were you there?',
+      response: 'C-04 is assigned to me, but you should check who was carrying it that morning.',
+      requiredEvidence: [annexReply.id, courierRoster.id],
+    },
+    {
+      id: 'dev-transfer',
+      personId: 'dev',
+      question: 'Why did you lend your badge to Tara?',
+      response: 'Her badge was failing to scna. I lent her mine at around 9:30 and remained at dispatch.',
+      requiredEvidence: [courierStatement.id],
+    },
+    {
+      id: 'tara-introduction',
+      personId: 'tara',
+      question: 'What is your responsibility?',
+      response: 'I transport documents between archive department and the Restoration Annex.',
+      requiredEvidence: [],
+    },
+    {
+      id: 'tara-badge',
+      personId: 'tara',
+      question: 'Dev says you borrowed C-04. Is that correct?',
+      response: 'Yes. My badge was malfunctioning, so I used his for the transfer.',
+      requiredEvidence: [courierStatement.id],
+      testimonyTitle: 'Taras account of the badge transfer'
+    },
+    {
+      id: 'tara-delivery',
+      personId: 'tara',
+      question: 'Where was the archivist during the delivery?',
+      response: 'I delivered the three records myself. I did not see the archivist at the Annex.',
+      requiredEvidence: [annexSignIn.id],
+    },
+    {
+      id: 'leena-introduction',
+      personId: 'leena',
+      question: 'Who verifies incoming archive records?',
+      response: 'I record incoming transfers and verify the courier identity.',
+      requiredEvidence: [],
+    },
+    {
+      id: 'leena-verification',
+      personId: 'leena',
+      question: 'Can you confirm who delivered the missing record?',
+      response: 'I checked Tara Bose staff Id at 9:42 AM. She delivered all three records using badge C-04.',
+      requiredEvidence: [annexSignIn.id],
+    },
+  ];
+
 
   if (screen === 'boot') {
     return <BootScreen onComplete={() => setScreen('case-one')} />;
@@ -571,11 +710,27 @@ export default function App() {
             <h2 id="case-two-title">The Unlogged Exit</h2>
 
             {caseOneCompleted ? (
-              <button type="button" onClick={() => setScreen('case-two')}>
-                Open case
-              </button>
+              <>
+                {caseTwoCompleted && <p>Complete</p>}
+                <button type="button" onClick={() => setScreen('case-two')}>
+                  {caseTwoCompleted ? 'Review case' : 'Open case'}
+                </button>
+              </>
             ) : (
               <p>Locked · Submit a complete Case 01 report to unlock.</p>
+            )}
+          </section>
+
+          <section className="case-cover" aria-labelledby="case-three-title">
+            <p className="case-label">Case 03</p>
+            <h2 id="case-three-title">The Duplicate Order</h2>
+
+            {caseTwoCompleted ? (
+              <button type="button" onClick={() => setScreen('case-three')}>
+                Open Case
+              </button>
+            ) : (
+              <p>Locked - Submit the case 02 report to unlock.</p>
             )}
           </section>
         </div>
@@ -584,7 +739,17 @@ export default function App() {
   }
 
   if (screen === 'case-two') {
-    return <CaseTwo onBack={() => setScreen('cases')} />;
+    return (
+      <CaseTwo
+        onBack={() => setScreen('cases')}
+        onComplete={() => setCaseTwoCompleted(true)}
+        initialView={caseTwoCompleted ? 'report' : 'records'}
+      />
+    );
+  }
+
+  if (screen === 'case-three' && caseTwoCompleted) {
+    return <CaseThree onBack={() => setScreen('cases')} />;
   }
 
   function connectEvidence(from: string, to: string) {
@@ -984,6 +1149,10 @@ export default function App() {
           <PersonnelApp
             findings={personnelFindings}
             savedEvidenceIds={savedEvidenceIds}
+            questions={dialogueQuestions}
+            askedIds={askedDialogueIds}
+            onAsk={recordAskedQuestion}
+            onSaveTestimony={saveEvidence}
           />
         ) : (
           <section>
@@ -1050,6 +1219,21 @@ export default function App() {
               onDisconnect={disconnectEvidence}
               onVerify={verifyEvidenceConnection}
             />
+            {savedEvidenceIds.includes(taraTestimonyId) && (
+              <section className="evidence-inspector" aria-labelledby="courier-finding">
+                <h4 id="courier-finding">Who made the 9:42 AM delivery?</h4>
+
+                <p role="status">
+                  {badgeLoanCompared && deliveryCorroborated
+                    ? 'Dev and Tara give consistent account of the badge loan. The clerks sign-in sheet identifies Tara as the courier who delivered the records at 9:42 AM.'
+                    : badgeLoanCompared
+                      ? 'Dev and Tara agree about the badge loan. Compare Taras testimony with the Annex sign-in sheet to establish who made the delivery.'
+                      : deliveryCorroborated
+                        ? 'The clerks sign-in sheet identifies Tara as the courier. Compare Taras testimony with dev statement to check how she got C-04.'
+                        : 'Compare Tara testimony with Devs statment and the Annex sign-in sheet. Verify both connections on the board.'}
+                </p>
+              </section>
+            )}
             <InvestigationTimeline
               events={timelineEvents}
               savedEvidenceIds={savedEvidenceIds}

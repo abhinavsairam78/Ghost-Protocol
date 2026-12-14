@@ -112,3 +112,22 @@ export function saveCartMatch(): boolean {
         return false;
     }
 }
+
+const REPORT_KEY = 'ghost-protocol:case-two:report:v1';
+
+export function loadCaseTwoReportSubmitted(): boolean {
+    try {
+        return localStorage.getItem(REPORT_KEY) === 'submitted';
+    } catch {
+        return false;
+    }
+}
+
+export function saveCaseTwoReport(): boolean {
+    try {
+        localStorage.setItem(REPORT_KEY, 'submitted');
+        return true;
+    } catch {
+        return false;
+    }
+}

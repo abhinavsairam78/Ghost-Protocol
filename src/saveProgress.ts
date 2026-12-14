@@ -13,6 +13,7 @@ export type SavedProgress = {
   caseOneCompleted: boolean;
   reportEnding: ReportEnding | null;
   playerConnections: PlayerConnection[];
+  askedDialogueIds: string[];
 };
 
 const SAVE_KEY = 'ghost-protocol:first-case:v1';

@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { personnel } from './cases/personnel';
+import DialoguePanel from './DialoguePanel';
+import type { DialogueQuestion } from './cases/dialogues';
 
 export type PersonnelFinding = {
     id: string;
@@ -12,11 +14,19 @@ export type PersonnelFinding = {
 type PersonnelAppProps = {
     findings: PersonnelFinding[];
     savedEvidenceIds: string[];
+    questions: DialogueQuestion[];
+    askedIds: string[];
+    onAsk: (id: string) => void;
+    onSaveTestimony: (id: string) => void;
 };
 
 export default function PersonnelApp({
     findings,
     savedEvidenceIds,
+    questions,
+    askedIds,
+    onAsk,
+    onSaveTestimony,
 }: PersonnelAppProps) {
     const [selectedId, setSelectedId] = useState('mira');
 
@@ -47,6 +57,14 @@ export default function PersonnelApp({
                     >
                         <span className="personnel-avatar">
                             {person.initials}
+
+                            <img
+                                src={`${import.meta.env.BASE_URL}${person.portrait}`}
+                                alt=""
+                                onError={(event) => {
+                                    event.currentTarget.hidden = true;
+                                }}
+                            />
                         </span>
 
                         <span>
@@ -60,8 +78,35 @@ export default function PersonnelApp({
             {selectedPerson && (
                 <div className="personnel-dossier">
                     <header className="dossier-header">
-                        <div className="dossier-portrait" aria-hidden="true">
-                            {selectedPerson.initials}
+                        <div className="employee-id-card">
+                            <div className="id-card-heading">
+                                ARCHIVE OPERATIONS
+                            </div>
+
+                            <div className="id-card-photo">
+                                <span>{selectedPerson.initials}</span>
+
+                                <img
+                                    key={selectedPerson.id}
+                                    src={`${import.meta.env.BASE_URL}${selectedPerson.portrait}`}
+                                    alt={`Employee photograph of ${selectedPerson.name}`}
+                                    onError={(event) => {
+                                        event.currentTarget.hidden = true;
+                                    }}
+                                />
+                            </div>
+
+                            <strong>{selectedPerson.name}</strong>
+
+                            <span className="id-card-number">
+                                {selectedPerson.employeeId}
+                            </span>
+
+
+                            <div className="id-card-footer">
+                                {selectedPerson.clearance}
+                            </div>
+
                         </div>
 
                         <div>
@@ -80,6 +125,9 @@ export default function PersonnelApp({
 
                         <dt>Responsibilities</dt>
                         <dd>{selectedPerson.description}</dd>
+
+                        <dt>Access clearance</dt>
+                        <dd>{selectedPerson.clearance}</dd>
                     </dl>
 
                     <section className="dossier-findings">
@@ -98,6 +146,16 @@ export default function PersonnelApp({
                             ))
                         )}
                     </section>
+                    <DialoguePanel
+                        key={selectedPerson.id}
+                        personId={selectedPerson.id}
+                        personName={selectedPerson.name}
+                        questions={questions}
+                        savedEvidenceIds={savedEvidenceIds}
+                        askedIds={askedIds}
+                        onAsk={onAsk}
+                        onSaveTestimony={onSaveTestimony}
+                    />
                 </div>
             )}
         </section>

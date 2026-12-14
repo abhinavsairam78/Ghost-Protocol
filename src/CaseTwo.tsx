@@ -1,13 +1,19 @@
 import { useState } from 'react';
 import { secondCase } from './cases/secondCase';
-import { loadExitGapSaved, loadPauseRequestSaved, saveExitGap, savePauseRequest, loadCardComparisonSaved, saveCardComparison, loadCorridorWitnessSaved, saveCorridorWitness, loadLiftMatchSaved, saveLiftMatch, loadCartMatchSaved, saveCartMatch } from './saveCaseTwoProgress';
+import { loadExitGapSaved, loadPauseRequestSaved, saveExitGap, savePauseRequest, loadCardComparisonSaved, saveCardComparison, loadCorridorWitnessSaved, saveCorridorWitness, loadLiftMatchSaved, saveLiftMatch, loadCartMatchSaved, saveCartMatch, loadCaseTwoReportSubmitted, saveCaseTwoReport, } from './saveCaseTwoProgress';
 
 
 type CaseTwoProps = {
     onBack: () => void;
+    onComplete: () => void;
+    initialView?: 'records' | 'report';
 };
 
-export default function CaseTwo({ onBack }: CaseTwoProps) {
+export default function CaseTwo({
+    onBack,
+    onComplete,
+    initialView = 'records',
+}: CaseTwoProps) {
     const [selectedInterval, setSelectedInterval] = useState<string | null>(null);
     const [exitGapSaved, setExitGapSaved] = useState(loadExitGapSaved);
     const [pauseRequestSaved, setPauseRequestSaved] = useState(loadPauseRequestSaved);
@@ -20,9 +26,11 @@ export default function CaseTwo({ onBack }: CaseTwoProps) {
     const [liftFeedback, setLiftFeedback] = useState('');
     const [cartMatchSaved, setCartMatchSaved] = useState(loadCartMatchSaved);
     const [cartFeedback, setCartFeedback] = useState('');
+    const [reportSubmitted, setReportSubmitted] = useState(loadCaseTwoReportSubmitted,);
     const { lowerRoomInventory } = secondCase;
     const { serviceLift } = secondCase;
     const { equipmentRegister, pauseRequest, maintenanceAssessment, corridorWitness } = secondCase;
+
 
     const selectedAssessment = maintenanceAssessment.choices.find(
         (choice) => choice.id === assessmentId,
@@ -34,7 +42,7 @@ export default function CaseTwo({ onBack }: CaseTwoProps) {
 
     const [saveError, setSaveError] = useState('');
     const gapFound = exitGapSaved || selectedInterval === secondCase.answer;
-    const [view, setView] = useState<'records' | 'evidence'>('records');
+    const [view, setView] = useState<'records' | 'evidence' | 'report'>(initialView,);
     const evidenceCount = [
         exitGapSaved,
         pauseRequestSaved,
@@ -43,6 +51,8 @@ export default function CaseTwo({ onBack }: CaseTwoProps) {
         liftMatchSaved,
         cartMatchSaved,
     ].filter(Boolean).length;
+    const requiredEvidenceCount = 6;
+    const canSubmitReport = evidenceCount === requiredEvidenceCount;
 
     function collectExitGap() {
         if (!gapFound || exitGapSaved) return;
@@ -125,6 +135,19 @@ export default function CaseTwo({ onBack }: CaseTwoProps) {
         setCartMatchSaved(true);
     }
 
+    function submitCaseTwoReport() {
+        if (!canSubmitReport || reportSubmitted) return;
+
+        if (!saveCaseTwoReport()) {
+            setSaveError('Could not save the report. Try again.');
+            return;
+        }
+
+        setSaveError('');
+        setReportSubmitted(true);
+        onComplete();
+    }
+
     return (
         <main className="desktop">
             <h1>{secondCase.title}</h1>
@@ -154,6 +177,14 @@ export default function CaseTwo({ onBack }: CaseTwoProps) {
                     onClick={() => setView('evidence')}
                 >
                     Evidence{evidenceCount > 0 ? ` (${evidenceCount})` : ''}
+                </button>
+
+                <button
+                    type="button"
+                    aria-pressed={view === 'report'}
+                    onClick={() => setView('report')}
+                >
+                    Report
                 </button>
             </nav>
 
@@ -376,6 +407,46 @@ export default function CaseTwo({ onBack }: CaseTwoProps) {
                         <h3>Service Lift Route</h3>
                         <p>{serviceLift.finding}</p>
                     </article>
+                )}
+
+                {cartMatchSaved && (
+                    <article>
+                        <h3>Lower Records Room inventory</h3>
+                        <p>{lowerRoomInventory.finding}</p>
+                    </article>
+                )}
+
+                {canSubmitReport && !reportSubmitted && (
+                    <button type="button" onClick={() => setView('report')}>
+                        Open case report
+                    </button>
+                )}
+            </section>
+
+            <section
+                className="evidence-inspector"
+                aria-labelledby="case-two-report"
+                hidden={view !== 'report'}
+            >
+                <h3 id="case-two-report">Case report</h3>
+
+                {!canSubmitReport && (
+                    <p>Collect all six findings to submit the report ({evidenceCount}/6).</p>
+                )}
+
+                {canSubmitReport && !reportSubmitted && (
+                    <button type="button" onClick={submitCaseTwoReport}>
+                        Submit Case 02 report
+                    </button>
+                )}
+
+                {canSubmitReport && reportSubmitted && (
+                    <div role="status">
+                        <h4>{secondCase.report.heading}</h4>
+                        <p>{secondCase.report.route}</p>
+                        <p>{secondCase.report.maintenance}</p>
+                        <p>{secondCase.report.unresolved}</p>
+                    </div>
                 )}
             </section>
         </main>

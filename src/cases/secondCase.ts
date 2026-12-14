@@ -101,4 +101,11 @@ export const secondCase = {
         finding: 'AR-12 was logged in the lower Records Room at 9:36 AM. Its blue handle matches Nilas description, and it was assigned to the East Vault archivist. The inventory does not record who brought it in.',
 
     },
+    report: {
+        heading: 'Case 02 complete',
+        route: 'Nila saw a blue-handled cart heading toward the service lift at about 9:34 AM. The 9:35 AM Lift trip and the 9:36 AM inventory entry for cart AR-12 point to the Lower Records Room.',
+        maintenance: 'The maintenace ticket lists a card replacement as the reason for the pause. The same serial appears before and after, so the replacement remains unverified.',
+        unresolved: 'AR-12 was assigned to the missing archivist, but the witness, lift log , and inventory do not identify who moved it.',
+
+    },
 };
