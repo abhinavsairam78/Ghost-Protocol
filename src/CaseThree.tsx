@@ -18,9 +18,28 @@ const dispatchFindingKey = 'ghost-protocol:case-three:dispatch-finding:v1';
 
 const custodyFindingKey = 'ghost-protocol:case-three:custody-finding:v1';
 
+const routeFindingKey = 'ghost-protocol:case-three:route-finding:v1';
+
+const reviewRecords = {
+    statement:
+        'I took the envelope to Records Review. I handed it over at the counter, waited outside, and took it back to North Dispatch when they called me.',
+    entries: [
+        '9:56 AM - Temporary intake. Job 0318 envelope received from Nila Rao.',
+        '10:03 AM - Envelope released back to Nila Rao.',
+        'Review slip: RR-042. No seal condition recorded.',
+    ],
+    choices: [
+        { id: 'review-stop', label: 'The envelope passed through Records Review.' },
+        { id: 'opened-at-review', label: 'The register proves the seal was broken at Records Review.' },
+        { id: 'no-handoff', label: 'The envelope stayed with Nila throughout the gap.' },
+    ],
+    finding:
+        'Records Review logged the envelope from 9:56 to 10:03 AM. That corroborates Nila\'s account of the stop. The register does not say when the seal broke. Review slip RR-042 is the next lead.',
+};
+
 const custodyRegister = {
     entries: [
-        '9:46 AM - North Dispatch intake. Job 0318 envelope recieved. Seal intact.',
+        '9:46 AM - North Dispatch intake. Job 0318 envelope received. Seal intact.',
         '9:51 AM - Released to Nila Rao for internal routing. Seal intact.',
         '10:08 AM - Returned by Nila Rao. Seal broken. Contents not inventoried.',
     ],
@@ -149,6 +168,16 @@ export default function CaseThree({ onBack }: CaseThreeProps) {
     });
     const [custodyFeedback, setCustodyFeedback] = useState('');
 
+    const [routeFindingSaved, setRouteFindingSaved] = useState(() => {
+        try {
+            return localStorage.getItem(routeFindingKey) === 'saved';
+        } catch {
+            return false;
+        }
+    });
+
+    const [routeFeedback, setRouteFeedback] = useState('');
+
     function checkBooking(bookingId: string) {
         if (!discrepancySaved || bookingMatchSaved) return;
 
@@ -228,6 +257,27 @@ export default function CaseThree({ onBack }: CaseThreeProps) {
             setCustodyFeedback('');
         } catch {
             setCustodyFeedback('Could not save the custody finding. Try again.');
+        }
+    }
+
+    function checkRouteFinding(choiceId: string) {
+        if (!custodyFindingSaved || routeFindingSaved) return;
+
+        if (choiceId !== 'review-stop') {
+            setRouteFeedback(
+                choiceId === 'opened-at-review'
+                    ? 'The register records arrival and release times. Check whether it records the condition of the seal.'
+                    : 'Compare the temporary intake and release entries. Records Review held the envelope between those times.',
+            );
+            return;
+        }
+
+        try {
+            localStorage.setItem(routeFindingKey, 'saved');
+            setRouteFindingSaved(true);
+            setRouteFeedback('');
+        } catch {
+            setRouteFeedback('Could not save the route finding. Try again.');
         }
     }
     return (
@@ -434,7 +484,7 @@ export default function CaseThree({ onBack }: CaseThreeProps) {
                                 </ol>
 
                                 <fieldset disabled={custodyFindingSaved}>
-                                    <legend>What changed While the envelope was out of dispatch</legend>
+                                    <legend>What changed while the envelope was out of dispatch?</legend>
 
                                     {custodyRegister.choices.map((choice) => (
                                         <div key={choice.id}>
@@ -458,6 +508,51 @@ export default function CaseThree({ onBack }: CaseThreeProps) {
                                     <h3>Finding - Seal broken during the custody gap</h3>
                                     <p> Nila collected the envelope at 9:51 AM and returned it at 10:08 AM. The seal was intact at pickup and broken at return. The register leaves who broke the seal and what was inside unresolved.
                                     </p>
+                                </article>
+                            )}
+                        </>
+                    )}
+
+                    {custodyFindingSaved && (
+                        <>
+                            <details>
+                                <summary>Ask Nila where she took the envelope</summary>
+                                <blockquote>{reviewRecords.statement}</blockquote>
+                            </details>
+
+                            <details>
+                                <summary>Inspect the Records Review desk register</summary>
+                                <ol>
+                                    {reviewRecords.entries.map((entry) => (
+                                        <li key={entry}>{entry}</li>
+                                    ))}
+                                </ol>
+
+
+                                <fieldset disabled={routeFindingSaved}>
+                                    <legend>What does the desk register corroborate?</legend>
+
+                                    {reviewRecords.choices.map((choice) => (
+                                        <div key={choice.id}>
+                                            <button
+                                                type="button"
+                                                onClick={() => checkRouteFinding(choice.id)}
+                                            >
+                                                {choice.label}
+                                            </button>
+                                        </div>
+                                    ))}
+                                </fieldset>
+
+                                <p role="status">
+                                    {routeFindingSaved ? 'Route finding saved.' : routeFeedback}
+                                </p>
+                            </details>
+
+                            {routeFindingSaved && (
+                                <article className="open-document">
+                                    <h3>Finding - Records Review handoff</h3>
+                                    <p>{reviewRecords.finding}</p>
                                 </article>
                             )}
                         </>
