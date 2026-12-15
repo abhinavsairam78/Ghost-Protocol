@@ -4,6 +4,7 @@ import { firstCase } from './cases/firstCase';
 import './App.css';
 import CaseTwo from './CaseTwo';
 import { loadCaseTwoReportSubmitted } from './saveCaseTwoProgress';
+import { loadCaseThreeReportSubmitted } from './saveCaseThreeProgress';
 import BootScreen from './BootScreen';
 import {
   initializeAudio,
@@ -37,7 +38,7 @@ import type { DialogueQuestion } from './cases/dialogues';
 
 
 type DesktopApp = 'files' | 'messages' | 'calendar' | 'evidence' | 'personnel';
-type Screen = 'cases' | 'boot' | 'case-one' | 'case-two' | 'case-three';
+type Screen = 'cases' | 'boot' | 'case-one' | 'case-two' | 'case-three' | 'final-briefing';
 const appTitles: Record<DesktopApp, string> = {
   files: 'Files',
   messages: 'Messages',
@@ -71,6 +72,9 @@ export default function App() {
   );
   const [caseTwoCompleted, setCaseTwoCompleted] = useState(
     loadCaseTwoReportSubmitted,
+  );
+  const [caseThreeCompleted, setCaseThreeCompleted] = useState(
+    loadCaseThreeReportSubmitted,
   );
 
   const [openedDocumentId, setOpenedDocumentId] = useState<string | null>(
@@ -726,14 +730,23 @@ export default function App() {
             <h2 id="case-three-title">The Duplicate Order</h2>
 
             {caseTwoCompleted ? (
-              <button type="button" onClick={() => setScreen('case-three')}>
-                Open Case
-              </button>
+              <>
+                {caseThreeCompleted && <p>Complete</p>}
+                <button type="button" onClick={() => setScreen('case-three')}>
+                  {caseThreeCompleted ? 'Review case' : 'Open case'}
+                </button>
+              </>
             ) : (
-              <p>Locked - Submit the case 02 report to unlock.</p>
+              <p>Locked · Submit the Case 02 report to unlock.</p>
             )}
           </section>
         </div>
+
+        {caseThreeCompleted && (
+          <button type="button" onClick={() => setScreen('final-briefing')}>
+            Read final briefing
+          </button>
+        )}
       </main>
     );
   }
@@ -749,7 +762,71 @@ export default function App() {
   }
 
   if (screen === 'case-three' && caseTwoCompleted) {
-    return <CaseThree onBack={() => setScreen('cases')} />;
+    return (
+      <CaseThree
+        onBack={() => setScreen('cases')}
+        onComplete={() => setCaseThreeCompleted(true)}
+        onReadBriefing={() => setScreen('final-briefing')}
+        initialView={caseThreeCompleted ? 'report' : 'investigation'}
+      />
+    );
+  }
+
+  if (screen === 'final-briefing' && caseThreeCompleted) {
+    return (
+      <main className="desktop archive-workstation">
+        <header className="workstation-header">
+          <div>
+            <p className="workstation-label">Ghost Protocol</p>
+            <h1>Final briefing</h1>
+          </div>
+
+          <button type="button" onClick={() => setScreen('cases')}>
+            Back to cases
+          </button>
+        </header>
+
+        <div className="app-window">
+          <header className="window-titlebar">
+            <h2>The search for Asha Menon</h2>
+          </header>
+
+          <section>
+            <article className="open-document">
+              <h3>Last confirmed sighting</h3>
+              <p>
+                At 10:19 AM, the old catalogue room clerk checked Asha
+                Menon’s staff ID and recorded her entry.
+              </p>
+
+              <h3>What the investigation established</h3>
+              <ol>
+                <li>
+                  The three original records reached the Restoration Annex.
+                  The clerk identified Tara Bose as the courier.
+                </li>
+                <li>
+                  The witness account, lift log, and inventory point to the
+                  Lower Records Room as the likely destination of Asha’s cart.
+                  The person who moved it remains unidentified.
+                </li>
+                <li>
+                  The duplicate order led to a sealed envelope at North
+                  Dispatch. The review slip records three copies and a note
+                  inside. That note led to the catalogue room ledger.
+                </li>
+              </ol>
+
+              <h3>What remains open</h3>
+              <p>
+                The note was signed only “A.” Its author and Asha’s movements
+                after the 10:19 AM entry remain unverified.
+              </p>
+            </article>
+          </section>
+        </div>
+      </main>
+    );
   }
 
   function connectEvidence(from: string, to: string) {

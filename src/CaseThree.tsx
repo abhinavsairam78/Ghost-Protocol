@@ -1,4 +1,8 @@
 import { useState } from 'react';
+import {
+    caseThreeReportKey,
+    loadCaseThreeReportSubmitted,
+} from './saveCaseThreeProgress';
 
 const discrepancyKey = 'ghost-protocol:case-three:order-discrepancy:v1';
 
@@ -19,6 +23,62 @@ const dispatchFindingKey = 'ghost-protocol:case-three:dispatch-finding:v1';
 const custodyFindingKey = 'ghost-protocol:case-three:custody-finding:v1';
 
 const routeFindingKey = 'ghost-protocol:case-three:route-finding:v1';
+
+const reviewSlipFindingKey = 'ghost-protocol:case-three:review-slip:v1';
+
+const noteFindingKey = 'ghost-protocol:case-three:note-finding:v1';
+
+const ledgerFindingKey = 'ghost-protocol:case-three:ledger-finding:v1';
+
+const catalogueLedger = {
+    entries: [
+        '10:12 AM - S. Mehta, Records Review. Returned a reference folder.',
+        '10:19 AM - Asha Menon, East Vault archivist. Staff ID checked by the room clerk.',
+        '10:26 AM - Nila Rao, Internal Logistics. Collected the outgoing mail tray.',
+    ],
+    choices: [
+        { id: 'note-author', label: 'The ledger proves Asha wrote the note.' },
+        { id: 'confirmed-entry', label: 'The clerk recorded Asha entering at 10:19 AM.' },
+        { id: 'still-there', label: 'The ledger proves Asha is still in the room.' },
+    ],
+    finding: 'The clerk verified Asha Menon\'s staff ID at 10:19 AM in the old catalogue room. This is the latest confirmed sighting. The ledger records entry and leaves her departure and the note\'s authorship open.',
+};
+
+const noteScan = {
+    reference: 'RR-042-A',
+    text: 'If youre looking for me, check the old catalogue room after 10:15. Ask for the handwritten access ledger. Keep these copies with the normal intake paperwork. -A.',
+    choices: [
+        {
+            id: 'annex',
+            label: 'Check the Restoration Annex delivery desk at 9:42 AM.',
+        },
+        {
+            id: 'catalogue-room',
+            label: 'Check the old catalogue rooms access ledger after 10:15 AM.',
+        },
+        {
+            id: 'dispatch',
+            label: 'Check North Dispatch for the original records.',
+        },
+    ],
+    finding: 'The note points to the old catalogue rooms handwritten access ledger after 10:15 AM. It is signed only "A." The ledger may help establish who was there.',
+};
+
+const reviewSlip = {
+    entries: [
+        'RR-042 - Linked to print job 0318.',
+        '9:58 AM - Reviewer S. Mehta opened the sealed envelope for inspection.',
+        'Contents logged: Three photocopies, A-17, A-22, and A-31, plus one folded handwritten note.',
+        'Disposition: Contents returned to the envelope. Replacement seal unavailable.',
+        'Attachment reference: RR-042-A Handwritten note scan.',
+    ],
+    choices: [
+        { id: 'inspection', label: 'The reviewer opened the envelope during the inspection.' },
+        { id: 'courier', label: 'Nila opened the envelope before reaching Records Review.' },
+        { id: 'originals', label: 'The envelope held the three original records.' },
+    ],
+    finding: 'RR-042 records S. Mehta opening the envelope at 9:58 AM and returning it without a replacement seal. The reviewer logged three photocopies and a folded note. The note scan is filed as RR-042-A.',
+};
 
 const reviewRecords = {
     statement:
@@ -94,13 +154,19 @@ const comparisonChoices = [
     { id: 'destination', label: 'The destination' },
 ] as const;
 
-
-
 type CaseThreeProps = {
     onBack: () => void;
+    onComplete: () => void;
+    onReadBriefing: () => void;
+    initialView?: 'investigation' | 'report';
 };
 
-export default function CaseThree({ onBack }: CaseThreeProps) {
+export default function CaseThree({
+    onBack,
+    onComplete,
+    onReadBriefing,
+    initialView = 'investigation',
+}: CaseThreeProps) {
 
     const [discrepancySaved, setDiscrepancySaved] = useState(() => {
         try {
@@ -178,6 +244,34 @@ export default function CaseThree({ onBack }: CaseThreeProps) {
 
     const [routeFeedback, setRouteFeedback] = useState('');
 
+    const [reviewSlipSaved, setReviewSlipSaved] = useState(() => {
+        try {
+            return localStorage.getItem(reviewSlipFindingKey) === 'saved';
+        } catch {
+            return false;
+        }
+    });
+    const [reviewSlipFeedback, setReviewSlipFeedback] = useState('');
+
+    const [noteFindingSaved, setNoteFindingSaved] = useState(() => {
+        try {
+            return localStorage.getItem(noteFindingKey) === 'saved';
+        } catch {
+            return false;
+        }
+    });
+
+    const [noteFeedback, setNoteFeedback] = useState('');
+
+    const [ledgerFindingSaved, setLedgerFindingSaved] = useState(() => {
+        try {
+            return localStorage.getItem(ledgerFindingKey) === 'saved';
+        } catch {
+            return false;
+        }
+    });
+
+    const [ledgerFeedback, setLedgerFeedback] = useState('');
     function checkBooking(bookingId: string) {
         if (!discrepancySaved || bookingMatchSaved) return;
 
@@ -194,6 +288,14 @@ export default function CaseThree({ onBack }: CaseThreeProps) {
             setBookingFeedback('Could not save the booking match. Try again.');
         }
     }
+
+    const [reportSubmitted, setReportSubmitted] = useState(
+        loadCaseThreeReportSubmitted,
+    );
+    const [view, setView] = useState(initialView);
+
+    const [reportError, setReportError] = useState('');
+
     function checkWorkstationFinding(choiceId: string) {
         if (!bookingMatchSaved || signInFindingSaved) return;
 
@@ -280,6 +382,78 @@ export default function CaseThree({ onBack }: CaseThreeProps) {
             setRouteFeedback('Could not save the route finding. Try again.');
         }
     }
+
+    function checkReviewSlip(choiceId: string) {
+        if (!routeFindingSaved || reviewSlipSaved) return;
+
+        if (choiceId !== 'inspection') {
+            setReviewSlipFeedback(
+                choiceId === 'courier'
+                    ? 'Check who the slip says opened the envelope at 9:58 AM.'
+                    : 'Check the contents entry. The reviewer describes the three documents as photocopies.',
+            );
+            return;
+        }
+
+        try {
+            localStorage.setItem(reviewSlipFindingKey, 'saved');
+            setReviewSlipSaved(true);
+            setReviewSlipFeedback('');
+        } catch {
+            setReviewSlipFeedback('Could not save the review finding. Try again');
+        }
+    }
+
+    function checkNoteFinding(choiceId: string) {
+        if (!reviewSlipSaved || noteFindingSaved) return;
+
+        if (choiceId !== 'catalogue-room') {
+            setNoteFeedback('Read the note again. It names a room, a time, and a ledger.');
+            return;
+        }
+
+        try {
+            localStorage.setItem(noteFindingKey, 'saved');
+            setNoteFindingSaved(true);
+            setNoteFeedback('');
+        } catch {
+            setNoteFeedback('Could not save the note finding. Try again.');
+        }
+    }
+
+    function checkLedgerFinding(choiceId: string) {
+        if (!noteFindingSaved || ledgerFindingSaved) return;
+
+        if (choiceId !== 'confirmed-entry') {
+            setLedgerFeedback(
+                choiceId === 'note-author'
+                    ? 'The clerk verified who entered. The note is signed only "A."'
+                    : 'The ledger records when Asha entered. Look for a departure entry.',
+            );
+            return;
+        }
+
+        try {
+            localStorage.setItem(ledgerFindingKey, 'saved');
+            setLedgerFindingSaved(true);
+            setLedgerFeedback('');
+        } catch {
+            setLedgerFeedback('Could not save the ledger finding. Try again.');
+        }
+    }
+
+    function submitCaseThreeReport() {
+        if (!ledgerFindingSaved || reportSubmitted) return;
+
+        try {
+            localStorage.setItem(caseThreeReportKey, 'submitted');
+            setReportSubmitted(true);
+            onComplete();
+            setReportError('');
+        } catch {
+            setReportError('Could not save the report. Try submitting again.');
+        }
+    }
     return (
         <main className="desktop archive-workstation">
             <header className="workstation-header">
@@ -293,7 +467,7 @@ export default function CaseThree({ onBack }: CaseThreeProps) {
                 <p>Find out why a second transfer order was printed.</p>
             </div>
 
-            <div className="app-window">
+            <div className="app-window" hidden={view === 'report'}>
                 <header className="window-titlebar">
                     <h2>Lower Records Room</h2>
                 </header>
@@ -558,8 +732,168 @@ export default function CaseThree({ onBack }: CaseThreeProps) {
                         </>
                     )}
 
+                    {routeFindingSaved && (
+                        <>
+                            <details>
+                                <summary>Recover review slip RR-042</summary>
+                                <ul>
+                                    {reviewSlip.entries.map((entry) => (
+                                        <li key={entry}>{entry}</li>
+                                    ))}
+                                </ul>
+
+                                <fieldset disabled={reviewSlipSaved}>
+                                    <legend>What accounts for the broken seal?</legend>
+
+                                    {reviewSlip.choices.map((choices) => (
+                                        <div key={choices.id}>
+                                            <button type="button" onClick={() => checkReviewSlip(choices.id)}>
+                                                {choices.label}
+                                            </button>
+                                        </div>
+                                    ))}
+                                </fieldset>
+
+                                <p role="status">
+                                    {reviewSlipSaved ? 'Review finding saved.' : reviewSlipFeedback}
+                                </p>
+                            </details>
+
+                            {reviewSlipSaved && (
+                                <article className="open-document">
+                                    <h3>Finding - The envelope was opened for inspection</h3>
+                                    <p>{reviewSlip.finding}</p>
+                                </article>
+                            )}
+                        </>
+                    )}
+
+                    {reviewSlipSaved && (
+                        <>
+                            <details>
+                                <summary>Open handwritten note scan {noteScan.reference}</summary>
+                                <blockquote>{noteScan.text}</blockquote>
+
+                                <fieldset disabled={noteFindingSaved}>
+                                    <legend>Where does the note direct you next?</legend>
+
+                                    {noteScan.choices.map((choice) => (
+                                        <div key={choice.id}>
+                                            <button type="button" onClick={() => checkNoteFinding(choice.id)}>
+                                                {choice.label}
+                                            </button>
+                                        </div>
+                                    ))}
+                                </fieldset>
+
+                                <p role="status">
+                                    {noteFindingSaved ? 'Note finding saved.' : noteFeedback}
+                                </p>
+                            </details>
+
+                            {noteFindingSaved && (
+                                <article className="open-document">
+                                    <h3>Finding - Old catalogue room lead</h3>
+                                    <p>{noteScan.finding}</p>
+                                </article>
+                            )}
+
+                        </>
+                    )}
+
+                    {noteFindingSaved && (
+                        <>
+                            <details>
+                                <summary>Inspect the handwritten access ledger</summary>
+                                <ol>
+                                    {catalogueLedger.entries.map((entry) => (
+                                        <li key={entry}>{entry}</li>
+                                    ))}
+                                </ol>
+
+                                <fieldset disabled={ledgerFindingSaved}>
+                                    <legend>What does the clerk&apos;s entry establish?</legend>
+
+                                    {catalogueLedger.choices.map((choice) => (
+                                        <div key={choice.id}>
+                                            <button
+                                                type="button"
+                                                onClick={() => checkLedgerFinding(choice.id)}
+                                            >
+                                                {choice.label}
+                                            </button>
+                                        </div>
+                                    ))}
+                                </fieldset>
+
+                                <p role="status">
+                                    {ledgerFindingSaved ? 'Ledger finding saved.' : ledgerFeedback}
+                                </p>
+                            </details>
+
+                            {ledgerFindingSaved && (
+                                <article className="open-document">
+                                    <h3>Finding - Archivist sighted at 10:19 AM</h3>
+                                    <p>{catalogueLedger.finding}</p>
+                                </article>
+                            )}
+                        </>
+                    )}
+
                 </section>
             </div>
-        </main >
+
+            {ledgerFindingSaved && (
+                <section className="evidence-inspector" aria-labelledby="case-three-report">
+                    <h2 id="case-three-report">Case report</h2>
+
+                    {reportSubmitted ? (
+                        <div role="status">
+                            <h3>Case 03 complete</h3>
+
+                            <dl>
+                                <dt>Original records</dt>
+                                <dd>
+                                    The Restoration Annex receipt records the delivery of A-17, A-22, and A-31 at 9:42 AM.
+                                </dd>
+
+                                <dt>Duplicate order</dt>
+                                <dd>
+                                    North Dispatch received a sealed envelope linked to print job 0318. Review slip RR-042 records S. Mehta opening it at 9:58 AM and finding three photocopies and a folded note.
+                                </dd>
+
+                                <dt>Last confirmed sighting</dt>
+                                <dd>
+                                    The old catalogue room clerk checked Asha Menon&apos;s staff ID at 10:19 AM.
+                                </dd>
+
+                                <dt>Open question</dt>
+                                <dd>The note is signed only &quot;A.&quot; Its author and Asha&apos;s movements after the ledger entry remain unverified.</dd>
+                            </dl>
+
+                            {view === 'report' && (
+                                <button type="button" onClick={() => setView('investigation')}>
+                                    Review investigation
+                                </button>
+                            )}
+
+                            <button type="button" onClick={onReadBriefing}>
+                                Read final briefing
+                            </button>
+
+                            <button type="button" onClick={onBack}>
+                                Back to cases
+                            </button>
+                        </div>
+                    ) : (
+                        <button type="button" onClick={submitCaseThreeReport}>
+                            Submit Case 03 report
+                        </button>
+                    )}
+
+                    {reportError && <p role="alert">{reportError}</p>}
+                </section>
+            )}
+        </main>
     );
 }
